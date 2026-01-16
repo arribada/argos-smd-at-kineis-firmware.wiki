@@ -39,49 +39,79 @@ The firmware follows a layered architecture with clear separation between applic
 
 ---
 
+### Communication Flow
+
+```
+┌─────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────┐
+│  Host   │────▶│  MGR_AT_CMD │────▶│  KNS_Q      │────▶│  MAC    │
+│ (UART)  │     │  (parser)   │     │ (APP2MAC)   │     │ Layer   │
+└─────────┘     └─────────────┘     └─────────────┘     └────┬────┘
+                                                              │
+┌─────────┐     ┌─────────────┐     ┌─────────────┐          │
+│  Host   │◀────│  MGR_AT_CMD │◀────│  KNS_Q      │◀─────────┘
+│ (UART)  │     │  (response) │     │ (MAC2APP)   │
+└─────────┘     └─────────────┘     └─────────────┘
+```
+
+### Queue System
+
+Two main queues for inter-layer communication:
+
+| Queue | Direction | Purpose |
+|-------|-----------|---------|
+| `KNS_Q_DL_APP2MAC` | App → MAC | Commands (send data, init profile, etc.) |
+| `KNS_Q_UL_MAC2APP` | MAC → App | Events (TX done, errors, etc.) |
 ## Project Structure
 
 ```
 argos-smd-at-kineis-firmware/
-├── Application/
-│   └── User/
-│       ├── at_cmd/              # AT Command Manager
-│       │   ├── mgr_at_cmd.c     # Command parser
-│       │   ├── mgr_at_cmd_list.h # Command definitions
-│       │   └── ...
-│       ├── bsp/                 # Board Support Package
-│       │   ├── bsp_gpio.c       # GPIO configuration
-│       │   ├── bsp_uart.c       # UART driver
-│       │   └── ...
-│       └── kns_app/             # Kineis Application
-│           ├── kns_app.c        # Main application logic
-│           └── ...
 ├── Core/
-│   ├── Inc/                     # STM32 HAL headers
-│   └── Src/
-│       ├── main.c               # Entry point
-│       ├── stm32wlxx_it.c       # Interrupt handlers
-│       └── ...
-├── Drivers/
-│   ├── CMSIS/                   # ARM CMSIS
-│   └── STM32WLxx_HAL_Driver/    # STM32 HAL
+│   ├── Inc/                    # STM32 HAL headers
+│   ├── Src/
+│   │   ├── main.c              # Application entry point
+│   │   ├── gpio.c              # GPIO configuration
+│   │   ├── spi.c               # SPI peripheral init
+│   │   ├── usart.c             # UART peripheral init
+│   │   └── stm32wlxx_it.c      # Interrupt handlers
+│   └── Startup/
 ├── Kineis/
+│   ├── App/
+│   │   ├── kns_app.c           # Main application (GUI/Standalone)
+│   │   ├── kns_app.h
+│   │   ├── Managers/
+│   │   │   ├── MGR_AT_CMD/     # AT command parser (UART)
+│   │   │   └── MGR_SPI_CMD/    # SPI command parser
+│   │   ├── Mcu/
+│   │   │   └── Src/
+│   │   │       └── mcu_spi_driver.c  # SPI slave driver
+│   │   └── Kineis_os/
+│   │       ├── KNS_OS/         # Cooperative scheduler
+│   │       └── KNS_Q/          # Queue management
+│   ├── Extdep/
+│   │   ├── Conf/
+│   │   │   ├── kineis_sw_conf.h    # Error codes, config
+│   │   │   ├── kns_assert.h
+│   │   │   └── kns_q_conf.h
+│   │   └── Mcu/
+│   │       └── Src/
+│   │           ├── mcu_misc.c      # PA control, TCXO
+│   │           ├── mcu_nvm.c       # Flash/NVM operations
+│   │           ├── mcu_aes.c       # AES encryption
+│   │           └── mcu_tim.c       # Timer wrappers
 │   ├── Lib/
-│   │   └── libkineis.a          # Pre-compiled stack
-│   ├── Inc/
-│   │   ├── kns_mac.h            # MAC API
-│   │   ├── kns_mac_evt.h        # MAC events
-│   │   ├── kns_cfg.h            # Configuration
-│   │   └── ...
-│   └── Doc/                     # Doxygen documentation
-├── extdep/                      # External dependencies
-│   ├── kns_rf.c                 # RF driver wrapper
-│   ├── mcu_nvm.c                # NVM wrapper
-│   ├── mcu_aes.c                # AES wrapper
-│   ├── mcu_tim.c                # Timer wrapper
-│   └── mcu_misc.c               # Misc functions
+│   │   ├── libkineis.a         # Pre-compiled Kineis stack
+│   │   ├── kns_mac.h           # MAC layer API
+│   │   ├── kns_rf.h            # RF layer API
+│   │   ├── kns_types.h         # Common types
+│   │   └── kns_cfg.h           # Configuration API
+│   └── Lpm/
+│       └── Src/
+│           └── lpm.c           # Low power manager
+├── Drivers/
+│   ├── CMSIS/
+│   └── STM32WLxx_HAL_Driver/
 ├── Makefile
-└── STM32WL55XX_FLASH_CM4.ld     # Linker script
+└── STM32WL55JCIX_FLASH.ld      # Linker script
 ```
 
 ---
