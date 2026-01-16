@@ -1,5 +1,3 @@
-# AT Commands Reference
-
 This page provides the complete reference for all AT commands supported by the Argos SMD AT Kineis Firmware.
 
 ---
