@@ -1,5 +1,3 @@
-# 1 - Quick Start Guide
-
 This guide describes the minimal steps required to power, connect, configure, and validate the Argos SMD module.
 
 ---
