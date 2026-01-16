@@ -1,5 +1,3 @@
-# 3 - Programming the Module
-
 This page describes how to flash and debug the firmware on the Argos SMD module, including VSCode development setup.
 
 ---
