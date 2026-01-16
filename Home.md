@@ -17,8 +17,6 @@ This firmware is designed for the STM32WL55xx-based Argos SMD module, providing 
 3. **[[Programming the Module]]** - How to flash the firmware
 4. **[[AT Commands Reference]]** - Complete list of AT commands
 5. **[[Firmware Architecture]]** - Understanding the firmware structure
-6. **[[Kineis Stack Integration]]** - Details about the Kineis stack
-7. **[[Software Integration Guide]]** - Step-by-step integration (KINEIS-MU-24-0075)
 
 ---
 
