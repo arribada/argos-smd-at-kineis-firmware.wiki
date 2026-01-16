@@ -283,3 +283,34 @@ The firmware supports multiple low power modes:
 | RTC_WKUP | 1 | RTC_WKUP_IRQHandler | Wakeup timer |
 | USART2 | 2 | USART2_IRQHandler | AT commands |
 | LPTIM1 | 3 | LPTIM1_IRQHandler | Stack timer |
+
+
+## Power Amplifier Control
+The Argos SMD module uses an external GR5504 Power Amplifier controlled via GPIO pins.
+
+### Pin Configuration
+
+| Pin | Port | Function | Description |
+|-----|------|----------|-------------|
+| `PA_PSU_EN` | PC0 | Enable | Power supply enable for PA |
+| `PA_PSU_SEL` | PC1 | Select | Voltage selection (3.3V/5V) |
+
+### Control Sequence
+
+**Power ON sequence** (in `mcu_misc.c`):
+```c
+// 1. Set voltage selection HIGH (3.3V mode)
+HAL_GPIO_WritePin(PA_PSU_SEL_GPIO_Port, PA_PSU_SEL_Pin, GPIO_PIN_SET);
+DELAY_MS(10);
+
+// 2. Enable PA power supply
+HAL_GPIO_WritePin(PA_PSU_EN_GPIO_Port, PA_PSU_EN_Pin, GPIO_PIN_SET);
+DELAY_MS(MCU_PA_BOOTDELAY_MS);  // Wait for PA to stabilize
+Power OFF sequence:
+
+
+// 1. Disable PA
+HAL_GPIO_WritePin(PA_PSU_EN_GPIO_Port, PA_PSU_EN_Pin, GPIO_PIN_RESET);
+
+// 2. Set pins to analog mode (low power)
+GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
