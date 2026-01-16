@@ -184,10 +184,8 @@ AT+TX=<hex_data>
 
 **Example:**
 ```
-AT+TX=48656C6C6F
+AT+TX=HELLO!!!
 ```
-
-Sends "Hello" (ASCII: 48 65 6C 6C 6F)
 
 Response: `+OK` (transmission queued)
 
@@ -205,17 +203,32 @@ Response: `+OK` (transmission queued)
 
 Continuous Wave / Modulated Wave commands for certification testing.
 
-**Start CW:**
+**Syntax:**
 ```
-AT+CW=1
+AT+CW=<mode>,<frequency>,<power>[,<period>]
 ```
+**Parameters:**
 
-**Stop CW:**
-```
-AT+CW=0
-```
+| Parameter | Description |
+|-----------|-------------|
+| `mode` | 0=OFF, 1=CW, 2=LDA2, 3=LDA2L, 4=VLDA4, 5=LDK, 6=HDA4* |
+| `frequency` | Frequency in Hz (e.g., 401630000) |
+| `power` | Power in dBm (e.g., 22) |
+| `period` | (Optional) Delay in seconds between MW bursts |
 
-Response: `+OK`
+> *Mode 6 (HDA4) only available if compiled with `USE_HDA4`
+
+**Examples:**
+
+AT+CW=1,401630000,22      # Start CW at 401.63 MHz, 22 dBm
+AT+CW=2,401630000,27      # Start MW LDA2 at 401.63 MHz, 27 dBm
+AT+CW=4,401630000,22,5    # Start MW VLDA4 with 5s between bursts
+AT+CW=0,0,0               # Stop transmission
+
+
+
+**Response:** `+OK` on success, `+ERR=<code>` on failure
+
 
 ⚠️ **Warning:** CW mode is for certification purposes only. Prolonged use may damage the PA.
 
