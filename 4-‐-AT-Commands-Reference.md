@@ -342,18 +342,50 @@ TODO: DEFINES BLIND COMMANDS USAGE.
 ---
 
 ## Error Codes
+Error codes are returned as `+ERR=<code>` in response to failed AT commands.
 
-| Code | Description |
-|------|-------------|
-| 1 | Invalid command |
-| 2 | Invalid parameter |
-| 3 | Parameter out of range |
-| 4 | Command not supported |
-| 5 | Hardware error |
-| 6 | Busy (transmission in progress) |
-| 7 | Memory error |
-| 8 | Not initialized |
+### General Kineis Stack Errors (0-999)
 
+| Code | Name | Description |
+|------|------|-------------|
+| 0 | `KNS_STATUS_OK` | Success |
+| 1 | `KNS_STATUS_ERROR` | Generic error |
+| 2 | `KNS_STATUS_DISABLED` | Module/feature is disabled |
+| 3 | `KNS_STATUS_BUSY` | Module is busy |
+| 4 | `KNS_STATUS_TIMEOUT` | TX/RX timeout reached |
+| 5 | `KNS_STATUS_BAD_LEN` | Data frame length error |
+| 6 | `KNS_STATUS_BAD_SETTING` | Wrong settings |
+| 100 | `KNS_STATUS_RF_ERR` | Transceiver error |
+| 150 | `KNS_STATUS_DL_FRM_ERR` | Downlink frame error |
+| 200 | `KNS_STATUS_INTERNAL_1_ERR` | Internal error #1 |
+| 201 | `KNS_STATUS_INTERNAL_2_ERR` | Internal error #2 |
+| 250 | `KNS_STATUS_RADIO_CONF_BAD` | Bad radio configuration |
+| 251 | `KNS_STATUS_RADIO_CONF_MISSING` | Radio configuration not set |
+| 252 | `KNS_STATUS_CREDENTIAL_ERROR` | Wrong credentials |
+| 253 | `KNS_STATUS_KMAC_CONF_BAD` | MAC profile error |
+| 300 | `KNS_STATUS_QFULL` | Queue/FIFO is full |
+| 301 | `KNS_STATUS_QEMPTY` | Queue/FIFO is empty |
+| 400 | `KNS_STATUS_MCU_AES_ERR` | AES wrapper error |
+| 450 | `KNS_STATUS_MCU_DELAY_ERR` | Delay wrapper error |
+| 500 | `KNS_STATUS_MCU_MISC_ERR` | Miscellaneous wrapper error |
+| 550 | `KNS_STATUS_MCU_NVM_ERR` | NVM wrapper error |
+| 600 | `KNS_STATUS_MCU_RF_ERR` | RF wrapper error |
+| 650 | `KNS_STATUS_MCU_TIM_ERR` | Timer wrapper error |
+| 700 | `KNS_STATUS_FLASH_ERR` | Flash error |
+
+### Application Errors (1000+)
+
+| Code | Name | Description |
+|------|------|-------------|
+| 1000 | `ERROR_UNKNOWN` | Unknown error |
+| 1001 | `ERROR_INCOMPATIBLE_VALUE` | Incompatible parameter value |
+| 1100 | `ERROR_INVALID_USER_DATA_LENGTH` | Invalid user data length |
+| 1101 | `ERROR_DATA_QUEUE_FULL` | Data queue is full |
+| 1102 | `ERROR_DATA_QUEUE_EMPTY` | Data queue is empty |
+| 1200 | `ERROR_PARAMETER_FORMAT` | Wrong parameter format |
+| 1201 | `ERROR_MISSING_PARAMETERS` | Missing parameters |
+| 1202 | `ERROR_TOO_MANY_PARAMETERS` | Too many parameters |
+| 1203 | `ERROR_UNKNOWN_AT_CMD` | Unknown AT command |
 ---
 
 ### Common Error Scenarios
@@ -455,105 +487,3 @@ make DEBUG=1 VERBOSE=1
 | **ArgosWeb** | https://argos-system.cls.fr | Does NOT list Kineis messages |
 
 Contact CLS user office to set up your Kineis Portal account and link your device credentials.
-
-## Internal errors :
-
-### AT Command Response Errors
-
-When an AT command fails, the module returns `+ERR:XX` where XX is the error code:
-
-| Code | Name | Description | Solution |
-|------|------|-------------|----------|
-| 1 | `ERR_INVALID_CMD` | Unknown or malformed command | Check command syntax |
-| 2 | `ERR_INVALID_PARAM` | Invalid parameter format | Verify parameter format (hex, decimal) |
-| 3 | `ERR_PARAM_RANGE` | Parameter out of valid range | Check min/max values |
-| 4 | `ERR_NOT_SUPPORTED` | Command not supported in current mode | Check APP mode (GUI/STDLN) |
-| 5 | `ERR_HARDWARE` | Hardware failure | Check connections, power |
-| 6 | `ERR_BUSY` | Module busy (TX in progress) | Wait for TX_DONE, retry |
-| 7 | `ERR_MEMORY` | Memory allocation failed | Reduce payload, restart |
-| 8 | `ERR_NOT_INIT` | Stack not initialized | Run AT+KMAC=0 then AT+KMAC=1 |
-| 9 | `ERR_TIMEOUT` | Operation timed out | Check antenna, retry |
-| 10 | `ERR_QUEUE_FULL` | Message queue full | Wait for messages to be sent |
-
----
-
-### Kineis Stack Error Codes (KNS_STATUS)
-
-These errors are returned by the Kineis stack internal functions:
-
-| Code | Name | Description |
-|------|------|-------------|
-| 0x00 | `KNS_STATUS_OK` | Success |
-| 0x01 | `KNS_STATUS_ERROR` | Generic error |
-| 0x02 | `KNS_STATUS_TIMEOUT` | Operation timeout |
-| 0x03 | `KNS_STATUS_BUSY` | Stack busy |
-| 0x04 | `KNS_STATUS_INVALID_PARAM` | Invalid parameter |
-| 0x05 | `KNS_STATUS_NOT_INIT` | Not initialized |
-| 0x06 | `KNS_STATUS_ALREADY_INIT` | Already initialized |
-| 0x07 | `KNS_STATUS_NO_MEMORY` | Memory allocation failed |
-| 0x08 | `KNS_STATUS_QUEUE_FULL` | Queue is full |
-| 0x09 | `KNS_STATUS_QUEUE_EMPTY` | Queue is empty |
-| 0x0A | `KNS_STATUS_NOT_FOUND` | Item not found |
-| 0x0B | `KNS_STATUS_NOT_SUPPORTED` | Operation not supported |
-
----
-
-### MAC Layer Errors (KNS_MAC_ERR)
-
-Errors specific to the MAC layer and transmission:
-
-| Code | Name | Description | Action |
-|------|------|-------------|--------|
-| 0x10 | `KNS_MAC_ERR_RADIO` | Radio hardware error | Check RF connections |
-| 0x11 | `KNS_MAC_ERR_CONFIG` | Invalid radio configuration | Verify RCONF with CLS |
-| 0x12 | `KNS_MAC_ERR_CREDENTIALS` | Missing/invalid credentials | Check ID, ADDR, SECKEY |
-| 0x13 | `KNS_MAC_ERR_PAYLOAD_SIZE` | Payload too large | Reduce data size |
-| 0x14 | `KNS_MAC_ERR_PROFILE` | Profile error | Reload with AT+KMAC |
-| 0x15 | `KNS_MAC_ERR_TX_FAILED` | Transmission failed | Check antenna, retry |
-| 0x16 | `KNS_MAC_ERR_ENCRYPTION` | AES encryption error | Verify SECKEY |
-| 0x17 | `KNS_MAC_ERR_FRAME_BUILD` | Frame building failed | Check payload format |
-
----
-
-### Radio Driver Errors (KNS_RF_ERR)
-
-Low-level radio errors:
-
-| Code | Name | Description | Solution |
-|------|------|-------------|----------|
-| 0x20 | `KNS_RF_ERR_INIT` | Radio init failed | Power cycle, check hardware |
-| 0x21 | `KNS_RF_ERR_CONFIG` | Radio config failed | Verify RCONF |
-| 0x22 | `KNS_RF_ERR_TX` | TX failed | Check PA, antenna |
-| 0x23 | `KNS_RF_ERR_RX` | RX failed | Not used in uplink-only |
-| 0x24 | `KNS_RF_ERR_TIMEOUT` | RF operation timeout | Reduce TX power, check antenna |
-| 0x25 | `KNS_RF_ERR_BUSY` | Radio busy | Wait and retry |
-| 0x26 | `KNS_RF_ERR_PLL` | PLL lock failed | Check crystal, temperature |
-| 0x27 | `KNS_RF_ERR_PA` | PA error | Check VDD_RF power supply |
-
----
-
-### NVM/Flash Errors (MCU_NVM_ERR)
-
-Non-volatile memory errors:
-
-| Code | Name | Description | Solution |
-|------|------|-------------|----------|
-| 0x30 | `MCU_NVM_ERR_WRITE` | Flash write failed | Check flash not locked |
-| 0x31 | `MCU_NVM_ERR_READ` | Flash read failed | Verify address range |
-| 0x32 | `MCU_NVM_ERR_ERASE` | Flash erase failed | Check sector protection |
-| 0x33 | `MCU_NVM_ERR_LOCKED` | Flash is locked | Unlock with option bytes |
-| 0x34 | `MCU_NVM_ERR_INVALID` | Invalid data in flash | Reprogram credentials |
-| 0x35 | `MCU_NVM_ERR_CRC` | CRC check failed | Reprogram configuration |
-
----
-
-### Low Power Mode Errors (LPM_ERR)
-
-| Code | Name | Description |
-|------|------|-------------|
-| 0x40 | `LPM_ERR_WAKEUP` | Wakeup source error |
-| 0x41 | `LPM_ERR_RETENTION` | RAM retention failed |
-| 0x42 | `LPM_ERR_CONTEXT` | Context restore failed |
-| 0x43 | `LPM_ERR_RTC` | RTC error in sleep |
-
----
