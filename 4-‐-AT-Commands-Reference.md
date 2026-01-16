@@ -343,6 +343,73 @@ TODO: DEFINES BLIND COMMANDS USAGE.
 
 ---
 
+### Common Error Scenarios
+
+#### "Module doesn't respond to AT commands"
+
+| Check | Solution |
+|-------|----------|
+| UART connection | Verify TX/RX, baud rate 115200 8N1 |
+| Power supply | Check VDD MCU = 3.3V |
+| Low power mode | Hold PB3 HIGH to wake from STANDBY/SHUTDOWN |
+| Firmware | Reflash firmware |
+
+#### "TX always fails"
+
+| Check | Solution |
+|-------|----------|
+| Credentials | Verify ID, ADDR, SECKEY with `AT+ID=?`, etc. |
+| Radio config | Verify RCONF: `AT+RCONF=?` |
+| MAC profile | Reload: `AT+KMAC=0` then `AT+KMAC=1` |
+| Antenna | Connect 401 MHz antenna |
+| VDD RF | Check PA power supply (1.8-5.5V) |
+
+#### "Stack not initialized"
+
+```
+AT+KMAC=0
+AT+KMAC=1
+```
+
+⚠️ **Required after every power cycle since v8.5.1**
+
+#### "Message counter error"
+
+The message counter (MC) must increment for each transmission. If corrupted:
+
+1. Check RTC backup register retention
+2. Verify battery/supercap for VBAT
+3. Contact CLS if MC needs reset on server
+
+#### "Radio configuration invalid"
+
+```
+AT+RCONF=03921fb104b92859209b18abd009de96   # LDK
+AT+SAVE_RCONF
+AT+KMAC=0
+AT+KMAC=1
+```
+
+---
+
+### Debug Log Levels
+
+When `VERBOSE=1` is enabled during build, logs help identify errors:
+
+| Level | Prefix | Description |
+|-------|--------|-------------|
+| 0 | - | No logs |
+| 1 | `[ERR]` | Errors only |
+| 2 | `[WRN]` | Warnings + errors |
+| 3 | `[INF]` | Info + warnings + errors |
+| 4 | `[DBG]` | All logs (debug) |
+
+Enable verbose build:
+```bash
+make DEBUG=1 VERBOSE=1
+```
+
+---
 ## Command Summary Table
 
 | Command | Read | Write | Description |
@@ -365,30 +432,13 @@ TODO: DEFINES BLIND COMMANDS USAGE.
 
 ---
 
-## UART Configuration
-
-- **Baud rate:** 9600
-- **Data bits:** 8
-- **Parity:** None
-- **Stop bits:** 1
-- **Flow control:** None
-
-### Pin Assignment
-
-| Pin | Function |
-|-----|----------|
-| PA2 | UART TX |
-| PA3 | UART RX |
-
----
-
 ## Important: Data Access Platform
 
 ⚠️ **Note:** After transmitting messages via Kineis/Argos, your data is accessible through the **Kineis Web Platform**, NOT the legacy ArgosWeb platform.
 
 | Platform | Access | Notes |
 |----------|--------|-------|
-| **Kineis Portal** | https://portal.kineis.com | For Kineis messages (LDA2, LDK, VLDA4) |
+| **Kineis Portal** | https://environmental-monitoring.groupcls.com | For Kineis messages (LDA2, LDK, VLDA4) |
 | **ArgosWeb** | https://argos-system.cls.fr | Does NOT list Kineis messages |
 
 Contact CLS user office to set up your Kineis Portal account and link your device credentials.
