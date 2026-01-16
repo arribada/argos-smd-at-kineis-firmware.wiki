@@ -9,7 +9,7 @@ The firmware follows a layered architecture with clear separation between applic
 ```
 ┌─────────────────────────────────────────────────────────┐
 │           Application Layer                             │
-│    (AT Command Parser / Standalone App)                 │
+│    (AT Command Parser / SPI Command Parser)             │
 ├─────────────────────────────────────────────────────────┤
 │              Kineis Stack                               │
 │  ┌──────────────────────────────────────────────────┐   │
@@ -27,7 +27,7 @@ The firmware follows a layered architecture with clear separation between applic
 │        (Radio Abstraction Layer)                        │
 ├─────────────────────────────────────────────────────────┤
 │              MCU Wrappers                               │
-│    (NVM, AES, Timer, Misc)                              │
+│    (NVM, AES, Timer, Misc, SPI Driver)                  │
 ├─────────────────────────────────────────────────────────┤
 │              STM32 HAL                                  │
 │    (GPIO, SPI, UART, RTC, SubGHz Radio)                 │
@@ -39,7 +39,11 @@ The firmware follows a layered architecture with clear separation between applic
 
 ---
 
-### Communication Flow
+## Communication Interfaces
+
+The firmware supports two communication interfaces with the host, selectable at compile time via the `COMM` variable.
+
+### UART Interface (Default)
 
 ```
 ┌─────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────┐
@@ -53,6 +57,45 @@ The firmware follows a layered architecture with clear separation between applic
 └─────────┘     └─────────────┘     └─────────────┘
 ```
 
+- **Baud rate:** 9600 bps, 8N1
+- **Protocol:** ASCII AT commands
+- **Build:** `make COMM=UART` (default)
+
+### SPI Interface (Slave Mode)
+
+```
+┌─────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────┐
+│  Host   │────▶│ MGR_SPI_CMD │────▶│  KNS_Q      │────▶│  MAC    │
+│  (SPI)  │     │  (parser)   │     │ (APP2MAC)   │     │ Layer   │
+└─────────┘     └─────────────┘     └─────────────┘     └────┬────┘
+                                                              │
+┌─────────┐     ┌─────────────┐     ┌─────────────┐          │
+│  Host   │◀────│ MGR_SPI_CMD │◀────│  KNS_Q      │◀─────────┘
+│  (SPI)  │     │  (response) │     │ (MAC2APP)   │
+└─────────┘     └─────────────┘     └─────────────┘
+```
+
+- **Mode:** SPI Slave on SPI1
+- **Protocol:** Binary command/response
+- **Build:** `make COMM=SPI`
+
+**SPI Pin Configuration:**
+
+| Signal | Pin | Description |
+|--------|-----|-------------|
+| MOSI | PA7 | Master Out Slave In |
+| MISO | PA6 | Master In Slave Out |
+| SCK | PA5 | Serial Clock |
+| NSS | PA4 | Chip Select (active low) |
+
+**SPI Driver Features:**
+- Non-blocking interrupt-driven transfers
+- Automatic retry mechanism (3 retries max)
+- Hardware reset on persistent errors
+- Error recovery with full peripheral reinitialization
+
+---
+
 ### Queue System
 
 Two main queues for inter-layer communication:
@@ -61,12 +104,16 @@ Two main queues for inter-layer communication:
 |-------|-----------|---------|
 | `KNS_Q_DL_APP2MAC` | App → MAC | Commands (send data, init profile, etc.) |
 | `KNS_Q_UL_MAC2APP` | MAC → App | Events (TX done, errors, etc.) |
+
+---
+
 ## Project Structure
 
 ```
 argos-smd-at-kineis-firmware/
 ├── Core/
 │   ├── Inc/                    # STM32 HAL headers
+│   │   └── main.h              # Pin definitions (PA_PSU_*, etc.)
 │   ├── Src/
 │   │   ├── main.c              # Application entry point
 │   │   ├── gpio.c              # GPIO configuration
@@ -80,7 +127,18 @@ argos-smd-at-kineis-firmware/
 │   │   ├── kns_app.h
 │   │   ├── Managers/
 │   │   │   ├── MGR_AT_CMD/     # AT command parser (UART)
+│   │   │   │   └── Src/
+│   │   │   │       ├── mgr_at_cmd.c
+│   │   │   │       ├── mgr_at_cmd_list.c
+│   │   │   │       ├── mgr_at_cmd_list_general.c
+│   │   │   │       ├── mgr_at_cmd_list_user_data.c
+│   │   │   │       ├── mgr_at_cmd_list_mac.c
+│   │   │   │       └── mgr_at_cmd_list_certif.c
 │   │   │   └── MGR_SPI_CMD/    # SPI command parser
+│   │   │       └── Src/
+│   │   │           ├── mgr_spi_cmd.c
+│   │   │           ├── mgr_spi_cmd_list.c
+│   │   │           └── mgr_spi_cmd_list_*.c
 │   │   ├── Mcu/
 │   │   │   └── Src/
 │   │   │       └── mcu_spi_driver.c  # SPI slave driver
@@ -120,14 +178,23 @@ argos-smd-at-kineis-firmware/
 
 ### Application Layer
 
-**AT Command Mode (GUI)**
+**AT Command Mode (UART - `COMM=UART`)**
 
 The AT command parser handles UART communication with the host:
 
-- Receives commands via UART
-- Parses command syntax
+- Receives commands via UART (9600 baud)
+- Parses command syntax (AT+CMD=params or AT+CMD?)
 - Calls appropriate Kineis stack functions
-- Returns responses to host
+- Returns responses to host (+OK, +ERROR=code, +CMD=value)
+
+**SPI Command Mode (`COMM=SPI`)**
+
+The SPI command parser handles binary communication:
+
+- Receives commands via SPI slave interface
+- Parses binary command/parameter format
+- Supports same functionality as AT commands
+- Returns binary status and data responses
 
 **Standalone Mode**
 
@@ -178,6 +245,7 @@ Non-volatile memory management:
 - `MCU_NVM_getMC()` / `MCU_NVM_setMC()` - Message counter
 - `MCU_NVM_getRadioConfZonePtr()` - Radio configuration
 - `MCU_NVM_get_addr()` - Device address
+- `MCU_NVM_setID()` / `MCU_NVM_setAddr()` - Set credentials
 
 **mcu_aes.c / mcu_aes.h**
 
@@ -185,6 +253,7 @@ AES-128-CBC encryption:
 - `MCU_AES_init()` - Initialize with key
 - `MCU_AES_encrypt()` - Encrypt data
 - `MCU_AES_decrypt()` - Decrypt data
+- `MCU_AES_get_device_sec_key()` / `MCU_AES_set_device_sec_key()` - Security key management
 
 **mcu_tim.c / mcu_tim.h**
 
@@ -192,6 +261,122 @@ Timer management:
 - `MCU_TIM_init()` - Initialize timer
 - `MCU_TIM_start()` - Start timer
 - `MCU_TIM_stop()` - Stop timer
+
+**mcu_misc.c / mcu_misc.h**
+
+Miscellaneous hardware control:
+- `MCU_MISC_turn_on_pa()` / `MCU_MISC_turn_off_pa()` - Power Amplifier control
+- `MCU_MISC_TCXO_Force_State()` - TCXO oscillator control
+- `MCU_MISC_TCXO_get_warmup()` / `MCU_MISC_TCXO_set_warmup()` - TCXO timing
+- `MCU_MISC_getSettingsHwRf()` - Get RF hardware settings
+
+**mcu_spi_driver.c / mcu_spi_driver.h** (SPI mode only)
+
+SPI slave driver:
+- `MCU_SPI_DRIVER_register()` - Register SPI handle and callback
+- `MCU_SPI_DRIVER_read()` - Start non-blocking RX
+- `MCU_SPI_DRIVER_writeread()` - Start non-blocking TX/RX
+- `MCU_SPI_DRIVER_reset()` - Full peripheral reset on errors
+
+---
+
+## RF Architecture
+
+### Hardware Configuration
+
+The firmware supports two hardware variants controlled by the `KRD_BOARD` variable:
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                     KRD_FW_MP (External PA)                        │
+│                                                                     │
+│  ┌─────────────┐    ┌─────────────┐    ┌─────────────┐             │
+│  │ STM32WL55   │    │   GR5504    │    │   Antenna   │             │
+│  │ SubGHz Radio│───▶│ PA (+36dB)  │───▶│   401 MHz   │             │
+│  │ (LPA mode)  │    │             │    │             │             │
+│  └─────────────┘    └──────┬──────┘    └─────────────┘             │
+│                            │                                        │
+│                    PA Control (PC0/PC1)                            │
+│                                                                     │
+│  Max Output: +26 dBm (RFIC -17 to +15 dBm + 36 dB gain)           │
+└─────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────┐
+│                     KRD_FW_LP (Internal PA)                        │
+│                                                                     │
+│  ┌─────────────┐                       ┌─────────────┐             │
+│  │ STM32WL55   │                       │   Antenna   │             │
+│  │ SubGHz Radio│──────────────────────▶│   401 MHz   │             │
+│  │ (HPA mode)  │                       │             │             │
+│  └─────────────┘                       └─────────────┘             │
+│                                                                     │
+│  Max Output: +22 dBm (internal High Power Amplifier)               │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Power Amplifier Control (KRD_FW_MP only)
+
+The external GR5504 Power Amplifier is controlled via GPIO pins defined in `main.h`:
+
+| Pin | Port | Name | Function |
+|-----|------|------|----------|
+| PC0 | GPIOC | `PA_PSU_EN` | Power supply enable |
+| PC1 | GPIOC | `PA_PSU_SEL` | Voltage selection |
+
+**Power ON Sequence** (in `mcu_misc.c`):
+
+```c
+// 1. Configure GPIOs as outputs
+GPIO_InitStruct.Pin = PA_PSU_EN_Pin;
+GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+GPIO_InitStruct.Pull = GPIO_PULLDOWN;
+HAL_GPIO_Init(PA_PSU_EN_GPIO_Port, &GPIO_InitStruct);
+
+GPIO_InitStruct.Pin = PA_PSU_SEL_Pin;
+GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+GPIO_InitStruct.Pull = GPIO_PULLUP;
+HAL_GPIO_Init(PA_PSU_SEL_GPIO_Port, &GPIO_InitStruct);
+
+// 2. Set voltage selection HIGH first
+HAL_GPIO_WritePin(PA_PSU_SEL_GPIO_Port, PA_PSU_SEL_Pin, GPIO_PIN_SET);
+DELAY_MS(10);
+
+// 3. Enable PA power supply
+HAL_GPIO_WritePin(PA_PSU_EN_GPIO_Port, PA_PSU_EN_Pin, GPIO_PIN_SET);
+DELAY_MS(MCU_PA_BOOTDELAY_MS);  // Wait for PA to stabilize
+```
+
+**Power OFF Sequence**:
+
+```c
+// 1. Disable PA power
+HAL_GPIO_WritePin(PA_PSU_EN_GPIO_Port, PA_PSU_EN_Pin, GPIO_PIN_RESET);
+HAL_GPIO_WritePin(PA_PSU_SEL_GPIO_Port, PA_PSU_SEL_Pin, GPIO_PIN_RESET);
+
+// 2. Set pins to analog mode (minimal power consumption)
+GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
+HAL_GPIO_Init(PA_PSU_EN_GPIO_Port, &GPIO_InitStruct);
+HAL_GPIO_Init(PA_PSU_SEL_GPIO_Port, &GPIO_InitStruct);
+```
+
+### RF Settings by Hardware Variant
+
+| Parameter | KRD_FW_MP | KRD_FW_LP |
+|-----------|-----------|-----------|
+| RFIC PA Mode | LPA (Low Power Amplifier) | HPA (High Power Amplifier) |
+| RFIC Power Range | -17 to +15 dBm | -9 to +22 dBm |
+| External PA Gain | +36 dB | 0 dB (none) |
+| Max Output Power | +26 dBm | +22 dBm |
+| External PA Control | PC0, PC1 | Not used |
+
+### RF Specifications
+
+| Parameter | Value |
+|-----------|-------|
+| Frequency | 401 MHz (Argos) |
+| Max Power | +26 dBm (MP) / +22 dBm (LP) |
+| Modulations | LDA2, LDA2L, VLDA4, LDK, HDA4 |
+| Certification | CLS/CNES |
 
 ---
 
@@ -222,13 +407,17 @@ The firmware uses an event-driven model with queues:
 
 **Application to MAC (APP2MAC):**
 - `KNS_MAC_SEND_DATA` - Send user message
-- `KNS_MAC_START_PROFILE` - Start MAC profile
-- `KNS_MAC_STOP_PROFILE` - Stop MAC profile
+- `KNS_MAC_INIT` - Initialize MAC profile
+- `KNS_MAC_STOP_SEND_DATA` - Stop transmission
+- `KNS_MAC_RX_START` / `KNS_MAC_RX_STOP` - Control RX mode
 
 **MAC to Application (MAC2APP):**
 - `KNS_MAC_TX_DONE` - Transmission complete
-- `KNS_MAC_TX_FAILED` - Transmission failed
-- `KNS_MAC_PROFILE_STOPPED` - Profile stopped
+- `KNS_MAC_TX_TIMEOUT` - Transmission timeout
+- `KNS_MAC_TXACK_DONE` / `KNS_MAC_TXACK_TIMEOUT` - ACK status
+- `KNS_MAC_RX_RECEIVED` - Data received
+- `KNS_MAC_SAT_DETECTED` / `KNS_MAC_SAT_LOST` - Satellite status
+- `KNS_MAC_OK` / `KNS_MAC_ERROR` - Command status
 
 ---
 
@@ -268,7 +457,7 @@ The firmware uses a cooperative scheduler (Kineis OS):
 |------|----------|-------------|
 | Kineis Stack | High | Protocol processing |
 | LPM Manager | Medium | Power mode control |
-| Application | Low | AT commands / User app |
+| Application | Low | AT/SPI commands / User app |
 
 ---
 
@@ -285,62 +474,12 @@ The firmware supports multiple low power modes:
 
 ---
 
-## RF Architecture
-
-```
-┌─────────────┐    ┌─────────────┐    ┌─────────────┐
-│ STM32WL55   │    │   GR5504    │    │   Antenna   │
-│ SubGHz Radio│───►│ PA (26 dBm) │───►│   401 MHz   │
-└─────────────┘    └─────────────┘    └─────────────┘
-```
-
-### RF Specifications
-
-| Parameter | Value |
-|-----------|-------|
-| Frequency | 401 MHz (Argos) |
-| Max Power | +26 dBm |
-| Modulations | LDA2, LDK, VLDA4 |
-| Certification | CLS/CNES |
-
----
-
 ## Interrupt Handling
 
 | IRQ | Priority | Handler | Description |
 |-----|----------|---------|-------------|
 | SubGHz_Radio | 0 (highest) | Radio_IRQHandler | RF events |
 | RTC_WKUP | 1 | RTC_WKUP_IRQHandler | Wakeup timer |
-| USART2 | 2 | USART2_IRQHandler | AT commands |
+| USART2 | 2 | USART2_IRQHandler | AT commands (UART mode) |
+| SPI1 | 2 | SPI1_IRQHandler | SPI commands (SPI mode) |
 | LPTIM1 | 3 | LPTIM1_IRQHandler | Stack timer |
-
-
-## Power Amplifier Control
-The Argos SMD module uses an external GR5504 Power Amplifier controlled via GPIO pins.
-
-### Pin Configuration
-
-| Pin | Port | Function | Description |
-|-----|------|----------|-------------|
-| `PA_PSU_EN` | PC0 | Enable | Power supply enable for PA |
-| `PA_PSU_SEL` | PC1 | Select | Voltage selection (3.3V/5V) |
-
-### Control Sequence
-
-**Power ON sequence** (in `mcu_misc.c`):
-```c
-// 1. Set voltage selection HIGH (3.3V mode)
-HAL_GPIO_WritePin(PA_PSU_SEL_GPIO_Port, PA_PSU_SEL_Pin, GPIO_PIN_SET);
-DELAY_MS(10);
-
-// 2. Enable PA power supply
-HAL_GPIO_WritePin(PA_PSU_EN_GPIO_Port, PA_PSU_EN_Pin, GPIO_PIN_SET);
-DELAY_MS(MCU_PA_BOOTDELAY_MS);  // Wait for PA to stabilize
-Power OFF sequence:
-
-
-// 1. Disable PA
-HAL_GPIO_WritePin(PA_PSU_EN_GPIO_Port, PA_PSU_EN_Pin, GPIO_PIN_RESET);
-
-// 2. Set pins to analog mode (low power)
-GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
