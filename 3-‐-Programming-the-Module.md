@@ -8,13 +8,13 @@ The Argos SMD module is programmed via **SWD (Serial Wire Debug)** interface usi
 
 ### SWD Pinout
 
-| Pin | Function |
-|-----|----------|
-| SWDIO | Data I/O |
-| SWCLK | Clock |
-| GND | Ground |
-| VDD | Target voltage sense (3.3V) |
-| NRST | Reset (optional) |
+| Pin | Function | Description |
+|-----|----------|-------------|
+| SWDIO | Data I/O | Bidirectional data |
+| SWCLK | Clock | Debug clock |
+| GND | Ground | Common ground |
+| VDD | Target voltage | 3.3V sense |
+| NRST | Reset | Optional hardware reset |
 
 ---
 
@@ -24,23 +24,25 @@ The repository includes a complete `.vscode/` configuration for building, flashi
 
 ### Prerequisites
 
-1. **ARM GCC Toolchain** - via STM32CubeCLT or standalone
-2. **J-Link Software** - from [SEGGER](https://www.segger.com/downloads/jlink/)
+1. **ARM GCC Toolchain** - via STM32CubeIDE or STM32CubeCLT
+2. **J-Link Software** - from [SEGGER](https://www.segger.com/downloads/jlink/) (v8.76 or later)
 3. **VSCode Extensions:**
-   - **C/C++** (`ms-vscode.cpptools`)
-   - **Cortex-Debug** (`marus25.cortex-debug`)
-   - **Makefile Tools** (`ms-vscode.makefile-tools`) - optional
+   - **C/C++** (`ms-vscode.cpptools`) - IntelliSense and debugging
+   - **Cortex-Debug** (`marus25.cortex-debug`) - ARM debugging
+   - **Makefile Tools** (`ms-vscode.makefile-tools`) - Optional
 
 ### Configuration Files
+
+The `.vscode/` folder contains:
 
 | File | Description |
 |------|-------------|
 | `tasks.json` | Build and flash tasks |
 | `launch.json` | Debug configurations |
-| `c_cpp_properties.json` | IntelliSense settings |
 | `settings.json` | Workspace settings, tool paths |
 | `flash.jlink` | J-Link flash script |
 | `erase.jlink` | J-Link erase script |
+| `STM32WL55.svd` | Peripheral register definitions (optional) |
 
 ### Path Configuration
 
@@ -50,34 +52,34 @@ Update paths in `.vscode/settings.json` to match your installation:
 {
     "cortex-debug.gdbPath": "C:/ST/STM32CubeCLT_1.18.0/GNU-tools-for-STM32/bin/arm-none-eabi-gdb.exe",
     "cortex-debug.armToolchainPath": "C:/ST/STM32CubeCLT_1.18.0/GNU-tools-for-STM32/bin",
-    "cortex-debug.JLinkGDBServerPath": "C:/Program Files/SEGGER/JLink_V876/JLinkGDBServerCL.exe"
+    "cortex-debug.JLinkGDBServerPath": "C:/Program Files/SEGGER/JLink_V876/JLinkGDBServerCL.exe",
+    "terminal.integrated.env.windows": {
+        "PATH": "${env:PATH};C:/ST/STM32CubeCLT_1.18.0/GNU-tools-for-STM32/bin"
+    }
 }
 ```
 
 ---
 
-## Building
+## Building with VSCode
 
-### VSCode (Recommended)
+### Default Build (Ctrl+Shift+B)
 
-Press `Ctrl+Shift+B` for default build, or use Task menu:
+Press `Ctrl+Shift+B` to run the default build task (Debug build).
 
-| Task | Description |
-|------|-------------|
-| **Build (Debug)** | Debug build with symbols (`DEBUG=1`) |
-| **Build (Release)** | Optimized release build |
-| **Build (Release SPI)** | Release with SPI communication |
-| **Clean** | Remove build artifacts |
-| **Rebuild (Debug)** | Clean + build |
+### Available Build Tasks
 
-### Terminal
+Access via `Ctrl+Shift+P` → "Tasks: Run Task":
 
-```bash
-make DEBUG=1 -j20      # Debug build (parallel)
-make DEBUG=0 -j20      # Release build
-make COMM=SPI -j20     # SPI communication mode
-make clean             # Clean build
-```
+| Task | Command | Description |
+|------|---------|-------------|
+| **Build (Debug)** | `make DEBUG=1 VERBOSE=1 -j20` | Debug build with symbols (default) |
+| **Build (Release)** | `make DEBUG=0 VERBOSE=0 -j20` | Optimized release build |
+| **Build (Release SPI)** | `make DEBUG=0 VERBOSE=0 COMM=SPI -j20` | Release with SPI interface |
+| **Clean** | `make clean` | Remove build artifacts |
+| **Rebuild (Debug)** | `make clean && make DEBUG=1 -j20` | Clean + debug build |
+| **Rebuild (Release)** | `make clean && make DEBUG=0 VERBOSE=0 -j20` | Clean + release build |
+| **Rebuild (Release SPI)** | `make clean && make DEBUG=0 VERBOSE=0 COMM=SPI -j20` | Clean + release SPI build |
 
 ---
 
@@ -85,7 +87,7 @@ make clean             # Clean build
 
 ### Method 1: VSCode Tasks (Recommended)
 
-Run task via `Ctrl+Shift+P` → "Tasks: Run Task":
+Run via `Ctrl+Shift+P` → "Tasks: Run Task":
 
 | Task | Description |
 |------|-------------|
@@ -94,17 +96,23 @@ Run task via `Ctrl+Shift+P` → "Tasks: Run Task":
 | **Flash (Release SPI)** | Build release SPI + flash |
 | **Erase Flash with J-Link** | Full chip erase |
 
+Each flash task automatically builds the firmware first (via `dependsOn`).
+
 ### Method 2: J-Link Commander (CLI)
 
+**Windows:**
 ```bash
-# Windows
 "C:/Program Files/SEGGER/JLink_V876/JLink.exe" -device STM32WL55JC -if SWD -speed 4000 -autoconnect 1 -CommanderScript .vscode/flash.jlink
+```
 
-# Linux/macOS
+**Linux/macOS:**
+```bash
 JLinkExe -device STM32WL55JC -if SWD -speed 4000 -autoconnect 1 -CommanderScript .vscode/flash.jlink
 ```
 
-**flash.jlink script:**
+### J-Link Scripts
+
+**flash.jlink** - Flash firmware:
 ```
 r
 h
@@ -114,42 +122,29 @@ go
 exit
 ```
 
-### Method 3: nRF Command Line Tools (nrfjprog)
+**erase.jlink** - Erase chip:
+```
+r
+h
+erase
+exit
+```
 
-Nordic's nrfjprog works with any J-Link probe for programming ARM Cortex-M devices:
+### Method 3: STM32CubeProgrammer (GUI)
+
+1. Download from: https://www.st.com/en/development-tools/stm32cubeprog.html
+2. Connect J-Link or ST-LINK probe
+3. Select connection: SWD
+4. Click "Connect"
+5. Go to "Erasing & Programming" tab
+6. Select `build/argos-smd-at-kineis-firmware.hex`
+7. Click "Start Programming"
+
+### Method 4: STM32CubeProgrammer (CLI)
 
 ```bash
 # Erase and program
-nrfjprog --family NRF52 --program build/argos-smd-at-kineis-firmware.hex --chiperase --verify
-
-# Program without erase (faster)
-nrfjprog --family NRF52 --program build/argos-smd-at-kineis-firmware.hex --sectorerase --verify
-
-# Reset and run
-nrfjprog --reset
-```
-
-> **Note:** Use `--family NRF52` for generic Cortex-M4 targets like STM32WL55.
-
-### Method 4: STM32CubeProgrammer (GUI)
-
-1. Download from: https://www.st.com/en/development-tools/stm32cubeprog.html
-2. Connect debug probe (ST-LINK or J-Link)
-3. Select connection: ST-LINK or SWD
-4. Click "Connect"
-5. Go to "Erasing & Programming" tab
-6. Select the `.bin` or `.hex` file
-7. Set Start Address: `0x08000000`
-8. Click "Start Programming"
-
-### Method 5: STM32CubeProgrammer (CLI)
-
-```bash
-# Connect and erase
-STM32_Programmer_CLI -c port=SWD -e all
-
-# Program binary
-STM32_Programmer_CLI -c port=SWD -w build/argos-smd-at-kineis-firmware.bin 0x08000000 -v
+STM32_Programmer_CLI -c port=SWD -e all -w build/argos-smd-at-kineis-firmware.bin 0x08000000 -v
 
 # Reset and run
 STM32_Programmer_CLI -c port=SWD -hardRst
@@ -157,30 +152,43 @@ STM32_Programmer_CLI -c port=SWD -hardRst
 
 ---
 
-## Debugging
-
-### Quick Start (2 Steps)
-
-1. **Press F5** - Starts debug session (builds, flashes, connects)
-2. **Press Ctrl+Shift+F5** - Restart → Stops at `main()`
-
-> **Why 2 steps?** The STM32WL55 may start from ROM on first launch. Manual restart ensures clean start from your firmware.
+## Debugging with VSCode
 
 ### Debug Configurations
+
+Two configurations are available in `launch.json`:
 
 | Configuration | Description |
 |---------------|-------------|
 | **Debug with J-Link** | Build, flash, and debug (F5) |
-| **Attach with J-Link** | Attach to running target |
-| **Flash and Debug** | Flash with reset and debug |
+| **Attach with J-Link** | Attach to running target without flashing |
 
-### Keyboard Shortcuts
+### Starting a Debug Session
+
+#### Standard Debug (F5)
+
+1. Press **F5** to start debugging
+2. Firmware is built, flashed, and debugger connects
+3. Execution stops at `main()`
+
+The debug configuration includes:
+- Automatic build via `preLaunchTask`
+- Flash and reset via `preLaunchCommands`
+- Breakpoint at `main()` via `postLaunchCommands`
+
+#### Attach to Running Target
+
+1. Select "Attach with J-Link" from debug dropdown
+2. Press **F5**
+3. Debugger attaches without resetting
+
+### Debug Keyboard Shortcuts
 
 | Shortcut | Action |
 |----------|--------|
-| **F5** | Start/Continue debug |
-| **Ctrl+Shift+F5** | Restart (stops at main) |
-| **Shift+F5** | Stop debugging |
+| **F5** | Start/Continue |
+| **Ctrl+Shift+F5** | Restart |
+| **Shift+F5** | Stop |
 | **F9** | Toggle breakpoint |
 | **F10** | Step Over |
 | **F11** | Step Into |
@@ -188,26 +196,53 @@ STM32_Programmer_CLI -c port=SWD -hardRst
 
 ### Debug Features
 
-- ✅ Breakpoints
-- ✅ Watch expressions
-- ✅ Call stack
-- ✅ Variable inspection
-- ✅ Memory viewer
-- ✅ Peripheral registers (with SVD file)
-- ✅ Disassembly view
-- ✅ SWO/ITM printf output
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Breakpoints | ✅ | Hardware breakpoints (6 available) |
+| Watch expressions | ✅ | Add variables to watch |
+| Call stack | ✅ | View function call hierarchy |
+| Variable inspection | ✅ | Hover or use Variables panel |
+| Memory viewer | ✅ | View raw memory |
+| Peripheral registers | ✅ | Requires SVD file |
+| Disassembly | ✅ | Right-click → Open Disassembly View |
+| SWO/ITM output | ✅ | Console output via ITM port 0 |
+
+### SWO Output Configuration
+
+The debug configuration includes SWO support for printf-style debugging:
+
+```json
+"swoConfig": {
+    "enabled": true,
+    "cpuFrequency": 48000000,
+    "swoFrequency": 2000000,
+    "source": "probe",
+    "decoders": [
+        {
+            "type": "console",
+            "label": "ITM",
+            "port": 0
+        }
+    ]
+}
+```
+
+SWO output appears in the "OUTPUT" panel under "SWO: ITM [port 0]".
 
 ### SVD File for Peripheral View
 
-For peripheral register debugging, download the STM32WL55 SVD file:
+For peripheral register debugging, add the STM32WL55 SVD file:
 
-1. Go to [STM32WL55JC product page](https://www.st.com/en/microcontrollers-microprocessors/stm32wl55jc.html)
-2. Download "CMSIS SVD" under CAD Resources
+1. Download from [STM32WL55JC product page](https://www.st.com/en/microcontrollers-microprocessors/stm32wl55jc.html) (CAD Resources → CMSIS SVD)
+2. Or extract from STM32CubeWL package:
+   ```
+   STM32Cube_FW_WL_VX.X.X/Drivers/CMSIS/Device/ST/STM32WLxx/SVD/STM32WL55xx_CM4.svd
+   ```
 3. Place as `.vscode/STM32WL55.svd`
 
-Or extract from STM32CubeWL package:
-```
-STM32Cube_FW_WL_VX.X.X/Drivers/CMSIS/Device/ST/STM32WLxx/SVD/STM32WL55.svd
+The SVD file is referenced in `launch.json`:
+```json
+"svdFile": "${workspaceFolder}/.vscode/STM32WL55.svd"
 ```
 
 ---
@@ -216,19 +251,22 @@ STM32Cube_FW_WL_VX.X.X/Drivers/CMSIS/Device/ST/STM32WLxx/SVD/STM32WL55.svd
 
 ### Supported Probes
 
-| Probe | Interface | Notes |
-|-------|-----------|-------|
-| **SEGGER J-Link** | SWD | Recommended, fast |
-| ST-LINK V2/V3 | SWD | Built into Nucleo boards |
-| Black Magic Probe | SWD | Open source |
+| Probe | Interface | Speed | Notes |
+|-------|-----------|-------|-------|
+| **SEGGER J-Link** | SWD | 4 MHz | Recommended, best compatibility |
+| **J-Link EDU Mini** | SWD | 4 MHz | Low-cost option for development |
+| ST-LINK V2 | SWD | 1.8 MHz | Built into Nucleo boards |
+| ST-LINK V3 | SWD | 24 MHz | High-speed option |
 
 ### J-Link Connection Test
 
 ```bash
-# Quick test
+# Windows
 "C:/Program Files/SEGGER/JLink_V876/JLink.exe" -device STM32WL55JC -if SWD -speed 4000 -autoconnect 1
 
-# Should connect and show J-Link Commander prompt
+# At J-Link> prompt, type:
+connect
+# Should show: Connected
 # Type 'exit' to quit
 ```
 
@@ -236,59 +274,114 @@ STM32Cube_FW_WL_VX.X.X/Drivers/CMSIS/Device/ST/STM32WLxx/SVD/STM32WL55.svd
 
 ## Flash Memory Map
 
-| Region | Address | Size | Content |
-|--------|---------|------|---------|
-| Application | 0x08000000 | ~224 KB | Firmware code |
-| Configuration | 0x08038000 | 32 KB | User config (credentials, radio) |
+| Region | Start Address | Size | Content |
+|--------|---------------|------|---------|
+| Application | 0x08000000 | 224 KB | Firmware code |
+| NVM Config | 0x08038000 | 32 KB | Credentials, radio config |
+| **Total** | | **256 KB** | |
+
+### RAM Memory Map
+
+| Region | Start Address | Size | Content |
+|--------|---------------|------|---------|
+| RAM1 | 0x20000000 | 32 KB | Stack, heap, BSS |
+| SRAM2 | 0x20008000 | 32 KB | Kineis context (retained in Standby) |
+| **Total** | | **64 KB** | |
 
 ---
 
 ## Troubleshooting
 
-### Build Issues
-
-**"arm-none-eabi-gcc: command not found"**
-- Check ARM toolchain is installed
-- Update `compilerPath` in `c_cpp_properties.json`
-- Restart VSCode
-
 ### Connection Issues
 
 **"Cannot connect to J-Link"**
 - Check USB connection
-- Verify J-Link LED is on
-- Try reducing SWD speed: `4000` → `1000`
+- Verify J-Link LED is on (green = connected)
+- Reinstall J-Link drivers
+- Try different USB port
 
 **"Cannot connect to target"**
 - Verify target is powered (3.3V)
 - Check SWD connections (SWDIO, SWCLK, GND)
-- Try chip erase: "Erase Flash with J-Link" task
-- Check NRST pin
+- Reduce SWD speed: change `-speed 4000` to `-speed 1000`
+- Try chip erase first: run "Erase Flash with J-Link" task
 
-**Debugger doesn't stop at main()**
-- Use **Ctrl+Shift+F5** after F5
-- Verify `DEBUG=1` in build
+**"Target connection not established"**
+- Target may have read protection enabled
+- Run erase to clear protection (WARNING: erases all data!)
 
-### Read Protection
+### Flash Issues
 
-If the chip has Read-Out Protection (RDP) enabled:
+**"Timeout while preparing target, RAMCode did not respond"**
+
+This error occurs when the chip was previously locked or in an inconsistent state.
+
+**Solution 1:** Run erase first
+```bash
+"C:/Program Files/SEGGER/JLink_V876/JLink.exe" -device STM32WL55JC -if SWD -speed 4000 -autoconnect 1 -CommanderScript .vscode/erase.jlink
+```
+
+**Solution 2:** Power cycle the target
+1. Disconnect power
+2. Wait 5 seconds
+3. Reconnect power
+4. Try flashing again
+
+**Solution 3:** Reduce speed and add delay
+
+Modify `flash.jlink`:
+```
+r
+h
+sleep 100
+erase
+sleep 100
+loadfile build/argos-smd-at-kineis-firmware.hex
+r
+go
+exit
+```
+
+### Debug Issues
+
+**"Debugger doesn't stop at main()"**
+- The debug configuration includes `break main` in `postLaunchCommands`
+- If it still doesn't stop, use **Ctrl+Shift+F5** to restart
+- Verify `DEBUG=1` was used in build
+
+**"Source file not found"**
+- Rebuild with `DEBUG=1` for debug symbols
+- Check `executable` path in `launch.json`
+
+**"Cannot read memory"**
+- Target may be in low power mode
+- Add breakpoint before LPM entry
+- Use "Attach" instead of "Launch" for running targets
+
+### Read Protection (RDP)
+
+If the chip has Read-Out Protection enabled:
 
 ```bash
-# With STM32CubeProgrammer - WARNING: erases all flash!
-STM32_Programmer_CLI -c port=SWD -ob RDP=0xAA
+# With J-Link Commander
+J-Link> unlock Kinetis
+# Or use STM32CubeProgrammer to set RDP=0xAA
 ```
+
+> **Warning:** Unlocking RDP erases all flash contents!
 
 ---
 
-## Target Hardware
+## Target Hardware Specifications
 
 | Parameter | Value |
 |-----------|-------|
-| MCU | STM32WL55JC (Cortex-M4) |
+| MCU | STM32WL55JC |
+| Core | ARM Cortex-M4 @ 48 MHz |
 | Flash | 256 KB @ 0x08000000 |
 | RAM | 64 KB @ 0x20000000 |
-| Interface | SWD |
-| Debugger | J-Link (recommended) |
+| Debug Interface | SWD |
+| Operating Voltage | 1.8V - 3.6V (typ. 3.3V) |
 
 ---
 
@@ -296,18 +389,21 @@ STM32_Programmer_CLI -c port=SWD -ob RDP=0xAA
 
 | Action | VSCode | Terminal |
 |--------|--------|----------|
-| Build Debug | `Ctrl+Shift+B` | `make DEBUG=1 -j20` |
-| Build Release | Task menu | `make DEBUG=0 -j20` |
-| Flash | Task: "Flash (Debug)" | J-Link script |
+| Build Debug | `Ctrl+Shift+B` | `make DEBUG=1 VERBOSE=1 -j20` |
+| Build Release | Task: "Build (Release)" | `make DEBUG=0 VERBOSE=0 -j20` |
+| Flash Debug | Task: "Flash (Debug)" | J-Link script |
+| Flash Release | Task: "Flash (Release)" | J-Link script |
+| Erase Chip | Task: "Erase Flash with J-Link" | J-Link script |
 | Debug | `F5` | - |
 | Stop Debug | `Shift+F5` | - |
-| Restart | `Ctrl+Shift+F5` | - |
+| Restart Debug | `Ctrl+Shift+F5` | - |
+| Step Over | `F10` | - |
+| Step Into | `F11` | - |
 
 ---
 
-## Additional Resources
+## Next Steps
 
-- [J-Link Documentation](https://www.segger.com/products/debug-probes/j-link/)
-- [Cortex-Debug Extension](https://marketplace.visualstudio.com/items?itemName=marus25.cortex-debug)
-- [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html)
-- [nRF Command Line Tools](https://www.nordicsemi.com/Products/Development-tools/nRF-Command-Line-Tools)
+- [AT Commands Reference](4-AT-Commands-Reference) - Test the firmware
+- [Firmware Architecture](5-Firmware-Architecture) - Understand the code
+- [Developer Integration Guide](8-Developer-Integration-Guide) - Modify and extend
