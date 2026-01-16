@@ -1,5 +1,3 @@
-# 2 - Building the Project
-
 This page describes how to compile the Argos SMD AT Kineis Firmware.
 
 ---
