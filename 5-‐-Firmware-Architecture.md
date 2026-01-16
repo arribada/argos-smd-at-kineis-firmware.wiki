@@ -1,5 +1,3 @@
-# 5 - Firmware Architecture
-
 This page describes the internal architecture of the Argos SMD AT Kineis Firmware.
 
 ---
