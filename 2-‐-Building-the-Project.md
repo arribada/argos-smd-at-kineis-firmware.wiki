@@ -11,6 +11,7 @@ This page describes how to compile the Argos SMD AT Kineis Firmware.
 | **ARM GCC Toolchain** | `arm-none-eabi-gcc` compiler | 10.3 or later |
 | **GNU Make** | Build automation | 4.0 or later |
 | **Git** | Version control (for build info) | Any recent |
+| **Python 3** | DFU binary tools | 3.6 or later |
 
 ### Optional Tools
 
@@ -24,13 +25,13 @@ This page describes how to compile the Argos SMD AT Kineis Firmware.
 
 ```bash
 pacman -S mingw-w64-x86_64-arm-none-eabi-gcc
-pacman -S make git
+pacman -S make git python
 ```
 
 ### Installation (Linux/Ubuntu)
 
 ```bash
-sudo apt install gcc-arm-none-eabi make git
+sudo apt install gcc-arm-none-eabi make git python3
 ```
 
 ---
@@ -54,7 +55,7 @@ The output files are generated in the `build/` directory.
 ### Basic Commands
 
 ```bash
-# Default build (Debug, UART, GUI mode)
+# Default build (Debug, UART, GUI mode, SMD_PA board)
 make -j20
 
 # Clean build artifacts
@@ -74,11 +75,24 @@ make DEBUG=0 VERBOSE=0 -j20
 make DEBUG=0 VERBOSE=0 COMM=SPI -j20
 ```
 
-### Full Rebuild
+### Bootloader Build
 
 ```bash
-# Clean and rebuild in release mode
-make clean && make DEBUG=0 VERBOSE=0 -j20
+# Build bootloader only
+make bootloader
+
+# Build combined firmware (app + bootloader)
+make full
+
+# Clean bootloader
+make bootloader-clean
+```
+
+### DFU Binary
+
+```bash
+# Generate DFU binary (for firmware update via bootloader)
+make dfu
 ```
 
 ---
@@ -104,12 +118,14 @@ make DEBUG=0 VERBOSE=0 -j20
 
 | Variable | Values | Default | Description |
 |----------|--------|---------|-------------|
-| `APP` | `GUI`, `STDLN` | `GUI` | Application mode |
+| `APP` | `GUI`, `STDLN`, `UW_DOPPLER`, `DOPPLER` | `GUI` | Application mode |
 
 | Mode | Description |
 |------|-------------|
 | `GUI` | AT command mode via UART/SPI - responds to host commands |
 | `STDLN` | Standalone mode - sends one message at startup autonomously |
+| `UW_DOPPLER` | Underwater tracker - SWS-based surface detection with satellite TX |
+| `DOPPLER` | Surface tracker - periodic satellite TX with RTC or TPL5111 scheduling |
 
 ```bash
 # Build GUI application (default)
@@ -117,6 +133,41 @@ make APP=GUI -j20
 
 # Build standalone application
 make APP=STDLN -j20
+
+# Build underwater tracker (requires SMD_STDALONE board)
+make APP=UW_DOPPLER BOARD=SMD_STDALONE -j20
+
+# Build surface tracker for SMD_OP deployment
+make APP=DOPPLER BOARD=SMD_OP LPM=SHUTDOWN -j20
+
+# Build surface tracker for SMD_STDALONE (has TPL5111)
+make APP=DOPPLER BOARD=SMD_STDALONE -j20
+```
+
+> **Note:** DOPPLER on boards without MCU_DONE (SMD_PA, SMD_NOPA, SMD_OP) requires `LPM=SHUTDOWN` for RTC-based deep sleep between sequences.
+
+### Board Selection
+
+| Variable | Values | Default | Description |
+|----------|--------|---------|-------------|
+| `BOARD` | `SMD_PA`, `SMD_NOPA`, `SMD_STDALONE`, `SMD_OP` | `SMD_PA` | Hardware board variant |
+
+| Board | External PA | LED RGB | Reed Switch | VBAT ADC | MCU_DONE (TPL5111) |
+|-------|:-----------:|:-------:|:-----------:|:--------:|:------------------:|
+| `SMD_PA` | Yes | No | No | No | No |
+| `SMD_NOPA` | No | No | No | No | No |
+| `SMD_STDALONE` | Yes | Yes | Yes | Yes | Yes |
+| `SMD_OP` | Yes | No | No | No | No |
+
+```bash
+# Build for SMD_PA board (default)
+make BOARD=SMD_PA -j20
+
+# Build for standalone board (LED, reed switch, battery monitoring)
+make BOARD=SMD_STDALONE -j20
+
+# Build for operational board
+make BOARD=SMD_OP -j20
 ```
 
 ### Communication Interface
@@ -162,9 +213,9 @@ make MAC_PRFL=BLIND -j20
 |------|---------|---------------|--------------|
 | `NONE` | ~5mA | Full | - |
 | `SLEEP` | ~1mA | Full | Any IRQ |
-| `STOP` | ~10µA | Full | RTC, GPIO |
-| `STANDBY` | ~1µA | SRAM2 only | RTC, WKUP pin (PB3) |
-| `SHUTDOWN` | ~100nA | None | WKUP pin only |
+| `STOP` | ~10uA | Full | RTC, GPIO |
+| `STANDBY` | ~1uA | SRAM2 only | RTC, WKUP pin (PB3) |
+| `SHUTDOWN` | ~100nA | None | WKUP pin, RTC wakeup timer |
 
 ```bash
 # Build with no low power (default)
@@ -173,55 +224,55 @@ make LPM=NONE -j20
 # Build with Stop mode support
 make LPM=STOP -j20
 
-# Build with Standby mode support
-make LPM=STANDBY -j20
-```
-
-### Hardware Board Variant
-
-| Variable | Values | Default | Description |
-|----------|--------|---------|-------------|
-| `KRD_BOARD` | `KRD_FW_MP`, `KRD_FW_LP` | `KRD_FW_MP` | Hardware variant |
-
-| Variant | Description | PA Type | Max Power |
-|---------|-------------|---------|-----------|
-| `KRD_FW_MP` | Medium Power (with external GR5504 PA) | External | ~26 dBm |
-| `KRD_FW_LP` | Low Power (internal PA only) | Internal HPA | ~22 dBm |
-
-```bash
-# Build for Medium Power board (default)
-make KRD_BOARD=KRD_FW_MP -j20
-
-# Build for Low Power board
-make KRD_BOARD=KRD_FW_LP -j20
+# Build with Shutdown for DOPPLER (required for boards without MCU_DONE)
+make APP=DOPPLER BOARD=SMD_OP LPM=SHUTDOWN -j20
 ```
 
 ---
 
 ## Common Build Configurations
 
-### Production Release (UART)
+### GUI - Production Release (UART)
 
 ```bash
-make clean && make DEBUG=0 VERBOSE=0 COMM=UART MAC_PRFL=BLIND LPM=STANDBY -j20
+make clean && make DEBUG=0 VERBOSE=0 APP=GUI COMM=UART MAC_PRFL=BLIND LPM=STANDBY -j20
 ```
 
-### Production Release (SPI)
+### GUI - Production Release (SPI)
 
 ```bash
-make clean && make DEBUG=0 VERBOSE=0 COMM=SPI MAC_PRFL=BLIND LPM=STANDBY -j20
+make clean && make DEBUG=0 VERBOSE=0 APP=GUI COMM=SPI MAC_PRFL=BLIND LPM=STANDBY -j20
+```
+
+### DOPPLER Tracker - SMD_OP Deployment
+
+```bash
+make clean && make DEBUG=0 VERBOSE=0 APP=DOPPLER BOARD=SMD_OP LPM=SHUTDOWN MAC_PRFL=BASIC -j20
+```
+
+### DOPPLER Tracker - SMD_STDALONE (with TPL5111)
+
+```bash
+make clean && make DEBUG=0 VERBOSE=0 APP=DOPPLER BOARD=SMD_STDALONE MAC_PRFL=BASIC -j20
+```
+
+### UW_DOPPLER Underwater Tracker
+
+```bash
+make clean && make DEBUG=0 VERBOSE=0 APP=UW_DOPPLER BOARD=SMD_STDALONE MAC_PRFL=BLIND LPM=STOP -j20
+```
+
+### Combined Firmware (App + Bootloader)
+
+```bash
+# Build app + bootloader in one step
+make clean && make DEBUG=0 VERBOSE=0 APP=GUI -j20 && make full
 ```
 
 ### Development Debug
 
 ```bash
 make DEBUG=1 VERBOSE=1 COMM=UART MAC_PRFL=BASIC LPM=NONE -j20
-```
-
-### Standalone Tracker
-
-```bash
-make clean && make DEBUG=0 VERBOSE=0 APP=STDLN MAC_PRFL=BLIND LPM=STANDBY -j20
 ```
 
 ---
@@ -234,7 +285,7 @@ The firmware automatically generates a version string based on build options:
 <commit_hash>[*]_<flags>,<lib_versions>,<date>
 ```
 
-**Example:** `d725755*_DVTx_gui_basic_Mp,libkineis_v2.0.0,libknsrf_wl_v1.0.0,Jan 16 2026_10:30:00`
+**Example:** `adf10a7_DVTx_doppler_basic_Op_Uart,libkineis_v2.0.0,libknsrf_wl_v1.0.0,Mar 25 2026`
 
 | Flag | Meaning |
 |------|---------|
@@ -248,16 +299,23 @@ The firmware automatically generates a version string based on build options:
 | `Shtdwn` | Shutdown LPM |
 | `_gui` | GUI application |
 | `_stdln` | Standalone application |
+| `_uw_doppler` | UW_DOPPLER application |
+| `_doppler` | DOPPLER application |
 | `_basic` | BASIC MAC profile |
 | `_blind` | BLIND MAC profile |
-| `_Mp` | Medium Power board |
-| `_Lp` | Low Power board |
+| `_Pa` | SMD_PA board |
+| `_NoPa` | SMD_NOPA board |
+| `_StdAlone` | SMD_STDALONE board |
+| `_Op` | SMD_OP board |
+| `_Uart` | UART communication |
+| `_Spi` | SPI communication |
+| `_SmpsByp` | SMPS bypass TX |
 | `*` | Uncommitted changes in repo |
 
 Check version via AT command:
 ```
 AT+FW=?
-+OK=d725755*_DVTx_gui_basic_Mp,...
++FW=adf10a7_DVTx_doppler_basic_Op_Uart,...
 ```
 
 ---
@@ -272,18 +330,34 @@ After successful build, files are generated in `build/`:
 | `argos-smd-at-kineis-firmware.bin` | Binary file (for flashing) |
 | `argos-smd-at-kineis-firmware.hex` | Intel HEX file (for J-Link) |
 | `argos-smd-at-kineis-firmware.map` | Memory map file |
-| `*.lst` | Assembly listing files |
-| `*.o` | Object files |
+| `argos-smd-at-kineis-firmware_full.bin` | Combined app + bootloader binary |
+| `argos-smd-at-kineis-firmware_full.hex` | Combined app + bootloader HEX |
+| `argos-smd-at-kineis-firmware_dfu.bin` | DFU binary (for firmware update via bootloader) |
 
 ---
 
 ## Linker Configuration
 
-### Linker Script
+### Linker Scripts
 
-The project uses `STM32WL55XX_FLASH_CM4.ld` as the main linker script.
+| Script | Description |
+|--------|-------------|
+| `STM32WL55XX_FLASH_APP.ld` | Application with bootloader (204KB app) - **Default** |
+| `STM32WL55XX_FLASH_CM4.ld` | Standalone app without bootloader (full 236KB) |
 
-> **Note:** Other linker scripts (`STM32WL55CCUX_FLASH.ld`, `STM32WL55JCIX_FLASH.ld`) exist but may not be up to date.
+### Flash Memory Layout (with bootloader)
+
+```
+0x08000000 ┌──────────────────────┐
+           │   Application        │  204 KB (102 pages)
+           │   (code + ISR + hdr) │
+0x08033000 ├──────────────────────┤
+           │   DFU Bootloader     │  32 KB (16 pages)
+0x0803B000 ├──────────────────────┤
+           │   Flash User Data    │  20 KB (preserved across updates)
+           │   (Kineis NVM, config)│
+0x08040000 └──────────────────────┘
+```
 
 ### Memory Sections
 
@@ -293,8 +367,8 @@ The Kineis stack requires specific memory sections for proper operation:
 |---------|----------|---------|
 | `.knsCtxtData` | SRAM2 | Kineis context (initialized) |
 | `.knsCtxtBss` | SRAM2 | Kineis context (zeroed) |
-| `.retentionRamData` | SRAM2 | Retention data (survives Standby) |
-| `.retentionRamBss` | SRAM2 | Retention BSS |
+| `.retentionRamData` | SRAM2 | Retention data (survives warm resets) |
+| `.retentionRamBss` | SRAM2 | Retention BSS (event log, SWS baselines) |
 | `.lpmSection` | RTC Backup | LPM state (survives Standby) |
 | `.msgCntSectionData` | RTC Backup | Message counter (critical) |
 
@@ -341,6 +415,8 @@ make doc_clean
 | `region FLASH overflowed` | Code too large | Use `DEBUG=0`, reduce `LOG_LEVEL` |
 | `region RAM overflowed` | Too much RAM usage | Check stack size, reduce buffers |
 | `No rule to make target` | Missing source file | Check file paths in Makefile |
+| `#error DOPPLER without MCU_DONE requires LPM=SHUTDOWN` | DOPPLER on board without TPL5111 | Add `LPM=SHUTDOWN` to build command |
+| `mgr_led.h: No such file` | UW_DOPPLER on board without LED | UW_DOPPLER requires `BOARD=SMD_STDALONE` |
 
 ### Build Size Optimization
 
@@ -389,10 +465,25 @@ make V=1 -j20
             "problemMatcher": ["$gcc"]
         },
         {
-            "label": "Build (Release SPI)",
+            "label": "Build DOPPLER/SMD_OP",
             "type": "shell",
             "command": "make",
-            "args": ["DEBUG=0", "VERBOSE=0", "COMM=SPI", "-j20"],
+            "args": ["APP=DOPPLER", "BOARD=SMD_OP", "LPM=SHUTDOWN", "DEBUG=0", "VERBOSE=0", "-j20"],
+            "group": "build",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Build UW_DOPPLER/SMD_STDALONE",
+            "type": "shell",
+            "command": "make",
+            "args": ["APP=UW_DOPPLER", "BOARD=SMD_STDALONE", "DEBUG=0", "VERBOSE=0", "-j20"],
+            "group": "build",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Build Full (App + Bootloader)",
+            "type": "shell",
+            "command": "make full",
             "group": "build",
             "problemMatcher": ["$gcc"]
         },
@@ -403,13 +494,6 @@ make V=1 -j20
             "args": ["clean"],
             "group": "build",
             "problemMatcher": []
-        },
-        {
-            "label": "Rebuild (Release)",
-            "type": "shell",
-            "command": "make clean && make DEBUG=0 VERBOSE=0 -j20",
-            "group": "build",
-            "problemMatcher": ["$gcc"]
         }
     ]
 }
@@ -419,6 +503,6 @@ make V=1 -j20
 
 ## Next Steps
 
-- [Programming the Module](3-Programming-the-Module) - Flash the compiled firmware
-- [AT Commands Reference](4-AT-Commands-Reference) - Test with AT commands
-- [Developer Integration Guide](8-Developer-Integration-Guide) - Modify and extend
+- [Programming the Module](3-‐-Programming-the-Module) - Flash the compiled firmware
+- [AT Commands Reference](4-‐-AT-Commands-Reference) - Test with AT commands
+- [Development Guide](6-‐-Development-guide) - Modify and extend

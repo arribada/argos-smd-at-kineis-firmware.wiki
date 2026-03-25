@@ -83,10 +83,10 @@ The firmware supports two communication interfaces with the host, selectable at 
 
 | Signal | Pin | Description |
 |--------|-----|-------------|
-| MOSI | PA7 | Master Out Slave In |
-| MISO | PA6 | Master In Slave Out |
-| SCK | PA5 | Serial Clock |
-| NSS | PA4 | Chip Select (active low) |
+| MOSI | PB5 | Master Out Slave In |
+| MISO | PB4 | Master In Slave Out |
+| SCK | PA1 | Serial Clock |
+| NSS | PA15 | Chip Select (active low) |
 
 **SPI Driver Features:**
 - Non-blocking interrupt-driven transfers
@@ -112,19 +112,42 @@ Two main queues for inter-layer communication:
 ```
 argos-smd-at-kineis-firmware/
 ├── Core/
-│   ├── Inc/                    # STM32 HAL headers
-│   │   └── main.h              # Pin definitions (PA_PSU_*, etc.)
+│   ├── Inc/
+│   │   ├── main.h              # Pin definitions, BSP include selection
+│   │   ├── bsp/                # Board Support Packages
+│   │   │   ├── bsp_smd_pa.h    # SMD with external PA
+│   │   │   ├── bsp_smd_nopa.h  # SMD without external PA
+│   │   │   ├── bsp_smd_stdalone.h # Standalone (LED, Reed, VBAT, MCU_DONE)
+│   │   │   └── bsp_smd_op.h    # Operational board
+│   │   ├── adc.h               # ADC peripheral (SWS, VBAT)
+│   │   └── usart.h             # UART peripheral
 │   ├── Src/
-│   │   ├── main.c              # Application entry point
+│   │   ├── main.c              # Application entry point, DFU check
 │   │   ├── gpio.c              # GPIO configuration
 │   │   ├── spi.c               # SPI peripheral init
 │   │   ├── usart.c             # UART peripheral init
+│   │   ├── adc.c               # ADC peripheral init
+│   │   ├── app_header.c        # Application header (for bootloader)
 │   │   └── stm32wlxx_it.c      # Interrupt handlers
 │   └── Startup/
+├── Bootloader/
+│   ├── Inc/
+│   │   └── bl_config.h         # Bootloader config, memory map, commands
+│   ├── Src/
+│   │   ├── bl_main.c           # Bootloader entry point, state machine
+│   │   ├── bl_flash.c          # Flash operations (erase/write/verify)
+│   │   ├── bl_uart.c           # UART DFU protocol
+│   │   ├── bl_spi.c            # SPI DFU protocol
+│   │   └── bl_spi_protocol.c   # SPI A+ framing
+│   ├── Makefile                # Bootloader-specific Makefile
+│   └── STM32WL55XX_BL.ld       # Bootloader linker script (32KB @ 0x08033000)
 ├── Kineis/
 │   ├── App/
-│   │   ├── kns_app.c           # Main application (GUI/Standalone)
-│   │   ├── kns_app.h
+│   │   ├── kns_app.c           # GUI/Standalone application
+│   │   ├── kns_app_doppler.c   # DOPPLER application (periodic tracker)
+│   │   ├── kns_app_doppler.h
+│   │   ├── kns_app_uw_doppler.c # UW_DOPPLER application (underwater tracker)
+│   │   ├── kns_app_uw_doppler.h
 │   │   ├── Managers/
 │   │   │   ├── MGR_AT_CMD/     # AT command parser (UART)
 │   │   │   │   └── Src/
@@ -132,44 +155,54 @@ argos-smd-at-kineis-firmware/
 │   │   │   │       ├── mgr_at_cmd_list.c
 │   │   │   │       ├── mgr_at_cmd_list_general.c
 │   │   │   │       ├── mgr_at_cmd_list_user_data.c
+│   │   │   │       ├── mgr_at_cmd_list_doppler.c    # DOPPLER AT commands
+│   │   │   │       ├── mgr_at_cmd_list_uw_doppler.c # UW_DOPPLER AT commands
 │   │   │   │       ├── mgr_at_cmd_list_mac.c
 │   │   │   │       └── mgr_at_cmd_list_certif.c
-│   │   │   └── MGR_SPI_CMD/    # SPI command parser
-│   │   │       └── Src/
-│   │   │           ├── mgr_spi_cmd.c
-│   │   │           ├── mgr_spi_cmd_list.c
-│   │   │           └── mgr_spi_cmd_list_*.c
+│   │   │   ├── MGR_SPI_CMD/    # SPI command parser
+│   │   │   ├── MGR_ERR/        # Error tracking (TAMP backup registers)
+│   │   │   ├── MGR_WDG/        # IWDG watchdog management (16s timeout)
+│   │   │   ├── MGR_EVTLOG/     # Event logger (SRAM2 circular buffer)
+│   │   │   ├── MGR_SWS/        # Salt Water Switch driver (UW_DOPPLER)
+│   │   │   ├── MGR_NVM/        # NVM config persistence with CRC32
+│   │   │   ├── MGR_LED/        # RGB LED driver (SMD_STDALONE)
+│   │   │   ├── MGR_REED/       # Reed switch driver (SMD_STDALONE)
+│   │   │   └── MGR_BAT/        # Battery monitoring (SMD_STDALONE)
 │   │   ├── Mcu/
 │   │   │   └── Src/
-│   │   │       └── mcu_spi_driver.c  # SPI slave driver
+│   │   │       └── mcu_spi_driver.c
 │   │   └── Kineis_os/
 │   │       ├── KNS_OS/         # Cooperative scheduler
 │   │       └── KNS_Q/          # Queue management
 │   ├── Extdep/
 │   │   ├── Conf/
-│   │   │   ├── kineis_sw_conf.h    # Error codes, config
-│   │   │   ├── kns_assert.h
-│   │   │   └── kns_q_conf.h
+│   │   │   └── kineis_sw_conf.h
 │   │   └── Mcu/
 │   │       └── Src/
-│   │           ├── mcu_misc.c      # PA control, TCXO
+│   │           ├── mcu_misc.c      # PA control, TCXO, RF settings
 │   │           ├── mcu_nvm.c       # Flash/NVM operations
+│   │           ├── mcu_flash.c     # Flash read/write/erase, WKU counter
 │   │           ├── mcu_aes.c       # AES encryption
 │   │           └── mcu_tim.c       # Timer wrappers
 │   ├── Lib/
 │   │   ├── libkineis.a         # Pre-compiled Kineis stack
-│   │   ├── kns_mac.h           # MAC layer API
-│   │   ├── kns_rf.h            # RF layer API
-│   │   ├── kns_types.h         # Common types
-│   │   └── kns_cfg.h           # Configuration API
+│   │   └── libknsrf_wl.a      # Pre-compiled RF driver
 │   └── Lpm/
 │       └── Src/
-│           └── lpm.c           # Low power manager
+│           ├── lpm.c           # Low power manager
+│           └── mgr_lpm.c       # LPM client registration
+├── Tools/
+│   ├── create_dfu.py           # Generate DFU binary from ELF
+│   ├── dfu_tool.py             # UART DFU client
+│   └── merge_firmware.py       # Merge app + bootloader binaries
+├── Tests/
+│   └── unit/                   # Unit tests (SWS, NVM, evtlog, etc.)
 ├── Drivers/
 │   ├── CMSIS/
 │   └── STM32WLxx_HAL_Driver/
 ├── Makefile
-└── STM32WL55JCIX_FLASH.ld      # Linker script
+├── STM32WL55XX_FLASH_APP.ld    # App linker script (204KB, with bootloader)
+└── STM32WL55XX_FLASH_CM4.ld    # Standalone linker script (full 236KB)
 ```
 
 ---
@@ -196,13 +229,47 @@ The SPI command parser handles binary communication:
 - Supports same functionality as AT commands
 - Returns binary status and data responses
 
-**Standalone Mode**
+**Standalone Mode (`APP=STDLN`)**
 
-Autonomous operation without host:
+Autonomous one-shot operation without host:
 
-- Collects sensor data
-- Schedules transmissions
-- Manages power modes
+- Sends a single message at startup
+- Enters low power mode
+
+**DOPPLER Mode (`APP=DOPPLER`)**
+
+Periodic satellite tracker for surface deployment:
+
+- Configurable sequences: N messages with fixed interval, then deep sleep
+- Two scheduling modes:
+  - **MCU_DONE (TPL5111)**: External timer power-cycles the board (SMD_STDALONE)
+  - **RTC wakeup**: MCU enters SHUTDOWN, wakes via RTC timer (SMD_PA, SMD_OP)
+- Deploy mode: UART boot window (5s) then UART de-init for power savings
+- NVM persistence with CRC32 integrity and v2→v3 migration
+- State machine: BOOT → CHECK_SCHEDULE → INIT_MAC → SEND_MSG → WAIT_TX_DONE → SEQUENCE_DONE
+
+**UW_DOPPLER Mode (`APP=UW_DOPPLER`)**
+
+Autonomous underwater/surface tracker:
+
+- Salt Water Switch (SWS) for surface/dive detection with adaptive baselines
+- Exponential TX interval growth upon surface detection: `T(n) = T_initial * (1+growth/100)^n`
+- Reed switch shutdown (hold 10s) with cancellable blink
+- NVM config persistence with CRC32 and version migration
+- Deploy mode: UART boot window (5s) then UART de-init
+- Runs continuously (STOP mode between tasks, no SHUTDOWN during operation)
+
+---
+
+### DFU Bootloader
+
+The firmware includes a DFU bootloader at 0x08033000 for field firmware updates:
+
+- Supports both UART (AT+DFU commands) and SPI (binary A+ protocol)
+- Auto-detects protocol at boot (3-second timeout)
+- CRC-32 verification before jump to application
+- Application header validation (magic, version, compatibility)
+- Entered via `AT+BOOT` command or DFU flag in TAMP backup register
 
 ---
 
@@ -427,15 +494,18 @@ The firmware uses an event-driven model with queues:
 
 | Section | Address | Size | Description |
 |---------|---------|------|-------------|
-| Code | 0x08000000 | ~200 KB | Application + Stack |
-| Config | 0x08038000 | 32 KB | User configuration |
+| Application | 0x08000000 | 204 KB | App code, ISR vector, app header |
+| App Header | 0x08000200 | 256 B | Version, CRC, build info (within app) |
+| DFU Bootloader | 0x08033000 | 32 KB | Firmware update bootloader |
+| Flash User Data | 0x0803B000 | 20 KB | Kineis NVM, credentials (preserved) |
 
 ### RAM (64 KB total)
 
 | Region | Address | Size | Description |
 |--------|---------|------|-------------|
-| RAM1 | 0x20000000 | 32 KB | Main RAM |
-| RAM2 | 0x20008000 | 32 KB | Backup SRAM (retention) |
+| RAM1 | 0x20000000 | 32 KB | Main RAM (stack, heap, BSS) |
+| SRAM2 | 0x20008000 | 32 KB | Kineis context, event log, SWS baselines (retained) |
+| DFU flag | 0x2000FFF8 | 8 B | DFU request flag (non-initialized) |
 
 ### Special Sections
 

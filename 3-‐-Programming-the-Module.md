@@ -276,17 +276,93 @@ connect
 
 | Region | Start Address | Size | Content |
 |--------|---------------|------|---------|
-| Application | 0x08000000 | 224 KB | Firmware code |
-| NVM Config | 0x08038000 | 32 KB | Credentials, radio config |
+| Application | 0x08000000 | 204 KB | Firmware code, ISR vector, app header |
+| DFU Bootloader | 0x08033000 | 32 KB | Bootloader for firmware updates |
+| Flash User Data | 0x0803B000 | 20 KB | Kineis NVM, credentials, radio config (preserved) |
 | **Total** | | **256 KB** | |
+
+> **Note:** The Flash User Data region (0x0803B000-0x0803FFFF) is preserved during firmware updates. It contains Kineis credentials (ID, ADDR, SECKEY), radio configuration, and application NVM config.
 
 ### RAM Memory Map
 
 | Region | Start Address | Size | Content |
 |--------|---------------|------|---------|
 | RAM1 | 0x20000000 | 32 KB | Stack, heap, BSS |
-| SRAM2 | 0x20008000 | 32 KB | Kineis context (retained in Standby) |
+| SRAM2 | 0x20008000 | 32 KB | Kineis context, event log, SWS baselines (retained in Standby) |
+| DFU flag | 0x2000FFF8 | 8 B | DFU request flag (reserved, non-initialized) |
 | **Total** | | **64 KB** | |
+
+---
+
+## Flashing with Make Targets
+
+The Makefile provides dedicated targets for flashing via J-Link:
+
+```bash
+# Flash application only (erases 0x08000000-0x08033000)
+make flash-app
+
+# Flash bootloader only (erases 0x08033000-0x0803B000)
+make flash-bl
+
+# Flash combined firmware: app + bootloader (erases 0x08000000-0x0803B000)
+make flash-full
+
+# Specify J-Link serial for multiple probes
+make flash-app JLINK_SERIAL=123456789
+```
+
+> **Note:** All flash targets preserve the Flash User Data region (0x0803B000+) containing Kineis credentials and radio config.
+
+---
+
+## DFU Firmware Update (via Bootloader)
+
+The DFU bootloader allows firmware updates via UART or SPI without a debug probe.
+
+### Entering DFU Mode
+
+From a running application, send the AT command:
+```
+AT+BOOT
++OK
+```
+The device resets and enters DFU mode (bootloader at 0x08033000).
+
+### DFU via UART
+
+Use the Python DFU tool:
+
+```bash
+# Ping bootloader
+python Tools/dfu_tool.py --port COM3 --uart --ping
+
+# Full update: erase, write, verify, jump
+python Tools/dfu_tool.py --port COM3 --uart --erase --write build/argos-smd-at-kineis-firmware_dfu.bin --verify --jump
+```
+
+### DFU Protocol (UART)
+
+| Command | Description |
+|---------|-------------|
+| `AT+DFU=PING` | Check bootloader is alive, returns version |
+| `AT+DFU=INFO` | Get bootloader info (version, app address, max size) |
+| `AT+DFU=ERASE` | Erase application flash (102 pages) |
+| `AT+DFU=WRITE,<addr>,<hex>` | Write data chunk at address |
+| `AT+DFU=VERIFY,<crc32>` | Verify CRC-32 of written firmware |
+| `AT+DFU=JUMP` | Jump to application (requires successful VERIFY) |
+| `AT+DFU=RESET` | System reset |
+
+### Building DFU Binary
+
+```bash
+# Build the application
+make APP=GUI -j20
+
+# Generate DFU binary
+make dfu
+# Output: build/argos-smd-at-kineis-firmware_dfu.bin
+```
 
 ---
 

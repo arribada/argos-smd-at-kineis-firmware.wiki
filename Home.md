@@ -1,4 +1,6 @@
-# 📚 Argos SMD AT Kineis Firmware - Wiki
+# Argos SMD AT Kineis Firmware - Wiki
+
+> **Note:** This wiki reflects the **v2** firmware currently on the `v2` branch, under review and to be released soon. The `v2` branch introduces DOPPLER/UW_DOPPLER application modes, DFU bootloader, multi-board BSP support, and deploy mode. Until the release, refer to the `main` branch for the stable v1.x documentation.
 
 ## Overview
 
@@ -12,22 +14,29 @@ This firmware is designed for the STM32WL55xx-based Argos SMD module, providing 
 
 ## Table of Contents
 
-1. **[[Quick Start Guide]]** - Get up and running quickly
-2. **[[Building the Project]]** - How to compile the firmware
-3. **[[Programming the Module]]** - How to flash the firmware
-4. **[[AT Commands Reference]]** - Complete list of AT commands
-5. **[[Firmware Architecture]]** - Understanding the firmware structure
+1. **[[Quick Start Guide|1-‐-Quick-Start-Guide]]** - Get up and running quickly
+2. **[[Building the Project|2-‐-Building-the-Project]]** - How to compile the firmware
+3. **[[Programming the Module|3-‐-Programming-the-Module]]** - How to flash the firmware
+4. **[[AT Commands Reference|4-‐-AT-Commands-Reference]]** - Complete list of AT commands
+5. **[[Firmware Architecture|5-‐-Firmware-Architecture]]** - Understanding the firmware structure
+6. **[[Development Guide|6-‐-Development-guide]]** - How to modify and extend the firmware
 
 ---
 
 ## Key Features
 
-- Compiles standalone or GUI (AT command) applications
-- Supports periodic satellite message transmission
+- **Multiple application modes:**
+  - **GUI** - AT command interface (UART or SPI) for host-controlled operation
+  - **STDLN** - Standalone one-shot transmission at startup
+  - **DOPPLER** - Periodic satellite tracker (surface deployment, RTC or TPL5111 scheduling)
+  - **UW_DOPPLER** - Autonomous underwater/surface tracker with Salt Water Switch (SWS)
+- **Deploy mode** with 5s UART boot window for field reconfiguration
 - Configurable MAC profiles (BASIC and BLIND)
-- Low Power Mode (LPM) management
-- Compatible with all Kineis modulations: LDA2, LDK, VLDA4
+- Low Power Mode (LPM) management (SLEEP, STOP, STANDBY, SHUTDOWN)
+- Compatible with all Kineis modulations: LDA2, LDA2L, LDK, VLDA4
+- **DFU Bootloader** for firmware updates via UART or SPI
 - Pre-certified by CLS/CNES
+- Robustness: IWDG watchdog, crash loop detection, event logging, NVM with CRC32
 
 ---
 
@@ -36,7 +45,15 @@ This firmware is designed for the STM32WL55xx-based Argos SMD module, providing 
 - **Target MCU:** STM32WL55xx (Cortex-M4)
 - **Power Amplifier:** GR5504 (up to 26 dBm)
 - **Compatible Boards:**
-  - Argos SMD Module
+
+| Board | Define | External PA | LED | Reed | VBAT ADC | MCU_DONE |
+|-------|--------|:-----------:|:---:|:----:|:--------:|:--------:|
+| SMD_PA | `SMD_PA` | Yes | No | No | No | No |
+| SMD_NOPA | `SMD_NOPA` | No | No | No | No | No |
+| SMD_STDALONE | `SMD_STDALONE` | Yes | Yes | Yes | Yes | Yes |
+| SMD_OP | `SMD_OP` | Yes | No | No | No | No |
+
+- **Carrier Boards:**
   - Wings-SMD (Feather breakout board)
   - KRD_MP (Kineis Reference Design)
 
@@ -91,7 +108,7 @@ Before using this firmware, you must contact **CLS** (user office) to obtain:
 3. **SECKEY** - Device Secret Key (16 bytes)
 4. **Radio Configuration** - Encrypted configuration for your modulation
 
-⚠️ **Warning:** These credentials are mandatory for operation on the Kineis/Argos network.
+**Warning:** These credentials are mandatory for operation on the Kineis/Argos network.
 
 ---
 
@@ -99,6 +116,7 @@ Before using this firmware, you must contact **CLS** (user office) to obtain:
 
 | Version | Date | Description |
 |---------|------|-------------|
+| v2.0 | Mar 2026 | DOPPLER/UW_DOPPLER apps, DFU bootloader, deploy mode, multi-board BSP |
 | v1.2 | Dec 2025 | Kineis Stack 10.0.0 |
 | v1.1 | 2025 | Bug fixes and improvements |
 | v1.0 | 2024 | Initial release based on krd_fw_package_v8.5.1 |

@@ -2,7 +2,12 @@ This page provides a complete reference for all AT commands supported by the Kin
 
 ## Overview
 
-The firmware implements an AT command interface (version **v0.6**) for communication over UART (9600 baud, 8N1) or SPI.
+The firmware implements an AT command interface (version **v0.7**) for communication over UART (9600 baud, 8N1) or SPI.
+
+The available commands depend on the application mode (`APP`):
+- **General commands** are available in all modes (GUI, STDLN, DOPPLER, UW_DOPPLER)
+- **DOPPLER commands** are only available with `APP=DOPPLER`
+- **UW_DOPPLER commands** are only available with `APP=UW_DOPPLER`
 
 ### Command Format
 
@@ -488,6 +493,8 @@ AT+CW=0,0,0
 
 ## Command Summary Table
 
+### General Commands (all modes)
+
 | Command | Status (?) | Action (=) | Description |
 |---------|:----------:|:----------:|-------------|
 | AT+PING | Yes | No | Test communication |
@@ -500,6 +507,7 @@ AT+CW=0,0,0
 | AT+MC | Yes | Yes | Get/Set message counter |
 | AT+TCXO_WU | Yes | Yes | Get/Set TCXO warmup time |
 | AT+RCONF | Yes | Yes | Get/Set radio configuration |
+| AT+RCONFRAW | Yes | No | Get raw radio config bytes |
 | AT+SAVE_RCONF | No | Yes | Save radio config to NVM |
 | AT+LPM | Yes | Yes | Get/Set low power mode |
 | AT+TX | No | Yes | Transmit data |
@@ -507,8 +515,301 @@ AT+CW=0,0,0
 | AT+CW | No | Yes | Continuous/modulated wave |
 | AT+UDATE | No | Yes | Set date/time |
 | AT+KMAC | Yes | Yes | Get/Set MAC profile |
+| AT+BOOT | No | Yes | Enter DFU bootloader mode |
 
 *Only available with `USE_RX_STACK` enabled.
+
+### DOPPLER Commands (`APP=DOPPLER`)
+
+| Command | Status (?) | Action (=) | Description |
+|---------|:----------:|:----------:|-------------|
+| AT+DPLCFG | Yes | Yes | Get/Set DOPPLER config |
+| AT+DPLWKU | Yes | Yes | Get/Reset WKU boot counter |
+| AT+DEPLOY | Yes | Yes | Get/Set deploy mode |
+| AT+SAVE | No | Yes | Save config to NVM |
+| AT+LOG | Yes | Yes | Dump/Clear event log |
+| AT+LED | Yes | Yes | Get/Set LED mode (SMD_STDALONE) |
+| AT+BATCFG | Yes | Yes | Get/Set battery threshold (SMD_STDALONE) |
+
+### UW_DOPPLER Commands (`APP=UW_DOPPLER`)
+
+| Command | Status (?) | Action (=) | Description |
+|---------|:----------:|:----------:|-------------|
+| AT+SWS | Yes | Yes | Get SWS status / Enable-disable |
+| AT+SWSCFG | Yes | Yes | Get/Set SWS config |
+| AT+SWSFORCE | Yes | No | Force SWS measurement |
+| AT+TXCFG | Yes | Yes | Get/Set TX scheduling config |
+| AT+DEPLOY | Yes | Yes | Get/Set deploy mode |
+| AT+SAVE | No | Yes | Save config to NVM |
+| AT+LOG | Yes | Yes | Dump/Clear event log |
+| AT+LED | Yes | Yes | Get/Set LED mode (SMD_STDALONE) |
+| AT+BATCFG | Yes | Yes | Get/Set battery threshold (SMD_STDALONE) |
+
+---
+
+## System Commands
+
+### AT+BOOT
+
+Enters DFU bootloader mode for firmware updates. The device resets and starts the bootloader at 0x08033000.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Action | `AT+BOOT` | `+OK` (then device resets to bootloader) |
+
+**Example:**
+```
+AT+BOOT
++OK
+```
+
+After this command, the device enters DFU mode. Use the DFU tool or AT+DFU commands to update firmware.
+
+---
+
+### AT+RCONFRAW
+
+Returns the raw radio configuration bytes from flash.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+RCONFRAW=?` | `+RCONFRAW=<32_hex_chars>` |
+
+**Example:**
+```
+AT+RCONFRAW=?
++RCONFRAW=03921fb104b92859209b18abd009de96
++OK
+```
+
+---
+
+## DOPPLER Application Commands
+
+These commands are only available when built with `APP=DOPPLER`.
+
+### AT+DPLCFG
+
+Gets or sets the DOPPLER transmission configuration.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+DPLCFG=?` | `+DPLCFG=<msg_count>,<msg_interval_s>,<seq_interval_s>,<tpl_interval_s>` |
+| Action | `AT+DPLCFG=<msg_count>,<msg_interval_s>,<seq_interval_s>,<tpl_interval_s>` | `+OK` or `+ERROR` |
+
+**Parameters:**
+| Parameter | Type | Range | Default | Description |
+|-----------|------|-------|---------|-------------|
+| `msg_count` | uint8 | 1-255 | 3 | Messages per sequence |
+| `msg_interval_s` | uint32 | 1-4294967 | 60 | Seconds between messages |
+| `seq_interval_s` | uint32 | 1-131072 | 14400 | Seconds between sequences (max 36h for RTC mode) |
+| `tpl_interval_s` | uint32 | 0+ | 0 | TPL5111 timer period (0 = not used) |
+
+**Example:**
+```
+AT+DPLCFG=?
++DPLCFG=3,60,14400,0
++OK
+
+AT+DPLCFG=5,30,7200,0
++OK
+```
+
+---
+
+### AT+DPLWKU
+
+Reads or resets the WKU (wake-up) boot counter stored in flash.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+DPLWKU=?` | `+DPLWKU=<hi>,<lo>` (64-bit counter split into two 32-bit values) |
+| Action | `AT+DPLWKU=0` | `+OK` (resets counter) |
+
+**Example:**
+```
+AT+DPLWKU=?
++DPLWKU=0,1234
++OK
+```
+
+---
+
+### AT+DEPLOY (DOPPLER)
+
+Gets or sets the deploy mode. When deployed, UART is disabled after a 5-second boot window to save power.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+DEPLOY=?` | `+DEPLOY=<0\|1>` |
+| Action | `AT+DEPLOY=<0\|1>` | `+OK` |
+
+| Value | Description |
+|-------|-------------|
+| `0` | Config mode: UART always active |
+| `1` | Deployed: UART disabled after 5s boot window (unless AT command received) |
+
+**Usage:**
+```
+AT+DEPLOY=1
++OK
+AT+SAVE
++OK
+```
+
+After reboot, the device will listen on UART for 5 seconds. If no AT command is received, UART is fully de-initialized. Send any AT command (e.g. `AT+PING`) during the 5s window to keep UART active for reconfiguration.
+
+---
+
+### AT+SAVE (DOPPLER)
+
+Saves current DOPPLER configuration to NVM flash with CRC32 integrity.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Action | `AT+SAVE` | `+OK` or `+ERROR` |
+
+---
+
+### AT+LOG (DOPPLER)
+
+Dumps or clears the event log (stored in SRAM2, survives warm resets).
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+LOG=?` | Dumps all events then `+OK` |
+| Action | `AT+LOG` | Clears log, `+OK` |
+
+**Event format:** `#NNN t=TICK e=TYPE s=STATE d=DATA`
+
+---
+
+### AT+LED (DOPPLER)
+
+Gets or sets LED mode (SMD_STDALONE only).
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+LED=?` | `+LED=<0\|1\|2>` |
+| Action | `AT+LED=<0\|1\|2>` | `+OK` |
+
+| Value | Description |
+|-------|-------------|
+| `0` | LED always off |
+| `1` | LED enabled |
+| `2` | LED enabled for 24h then auto-off |
+
+---
+
+### AT+BATCFG (DOPPLER)
+
+Gets or sets battery protection threshold (SMD_STDALONE only).
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+BATCFG=?` | `+BATCFG=<min_mV>,<cur_mV>` |
+| Action | `AT+BATCFG=<min_mV>` | `+OK` |
+
+---
+
+## UW_DOPPLER Application Commands
+
+These commands are only available when built with `APP=UW_DOPPLER`.
+
+### AT+SWS
+
+Gets SWS (Salt Water Switch) status or enables/disables SWS.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+SWS=?` | `+SWS=<state>,<adc>,<air_bl>,<water_bl>,<threshold>,<enabled>` |
+| Action | `AT+SWS=<0\|1>` | `+OK` |
+
+| Field | Description |
+|-------|-------------|
+| `state` | 0=unknown, 1=surface, 2=underwater |
+| `adc` | Last raw ADC reading (0-4095) |
+| `air_bl` | Current air baseline |
+| `water_bl` | Current water baseline |
+| `threshold` | Detection threshold |
+| `enabled` | 1=enabled, 0=disabled |
+
+---
+
+### AT+SWSCFG
+
+Gets or sets SWS configuration parameters.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+SWSCFG=?` | `+SWSCFG=<thr_min>,<thr_max>,<air_init>,<water_init>,<interval_ms>,<max_dive_s>,<min_surf_s>` |
+| Action | `AT+SWSCFG=<thr_min>,<thr_max>,<air_init>,<water_init>,<interval_ms>,<max_dive_s>,<min_surf_s>` | `+OK` |
+
+**Validation:** `thr_min < thr_max`, `water_init > air_init`, `interval_ms > 0`
+
+---
+
+### AT+SWSFORCE
+
+Forces an immediate SWS measurement and returns the result.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Action | `AT+SWSFORCE` | `+SWS=<state>,<adc>` then `+OK` |
+
+---
+
+### AT+TXCFG
+
+Gets or sets the TX scheduling configuration.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+TXCFG=?` | `+TXCFG=<interval_s>,<growth%>,<max_interval_s>,<max_count>` |
+| Action | `AT+TXCFG=<interval_s>,<growth%>,<max_interval_s>,<max_count>` | `+OK` |
+
+**TX Interval Formula:** `T(n) = T_initial * (1 + growth/100)^n`
+
+| Parameter | Type | Range | Default | Description |
+|-----------|------|-------|---------|-------------|
+| `interval_s` | uint16 | 1-65535 | 10 | Initial TX interval (seconds) |
+| `growth%` | uint8 | 0-255 | 10 | Interval growth percentage |
+| `max_interval_s` | uint16 | 1-65535 | 600 | Maximum interval cap |
+| `max_count` | uint8 | 0-255 | 0 | Max TX per surface (0=unlimited) |
+
+---
+
+### AT+DEPLOY (UW_DOPPLER)
+
+Gets or sets deploy mode. Same behavior as DOPPLER deploy mode.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+DEPLOY=?` | `+DEPLOY=<0\|1>` |
+| Action | `AT+DEPLOY=<0\|1>` | `+OK` |
+
+| Value | Description |
+|-------|-------------|
+| `0` | Config mode: SWS runs but no satellite TX, UART always active |
+| `1` | Deployed: TX enabled, UART disabled after 5s boot window |
+
+---
+
+### AT+SAVE (UW_DOPPLER)
+
+Saves all configuration (TX, SWS, deploy, LED, battery) to NVM flash.
+
+---
+
+### AT+LOG (UW_DOPPLER)
+
+Dumps or clears the event log. Same format as DOPPLER AT+LOG.
+
+---
+
+### AT+LED, AT+BATCFG (UW_DOPPLER)
+
+Same as DOPPLER versions. Available on SMD_STDALONE only.
 
 ---
 

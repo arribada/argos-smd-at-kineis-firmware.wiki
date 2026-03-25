@@ -23,11 +23,20 @@ This guide explains how to modify and extend the Argos SMD AT Kineis Firmware fo
 # Clone and enter the repository
 cd argos-smd-at-kineis-firmware
 
-# Build Debug version (UART interface)
+# Build Debug version (GUI mode, UART interface, SMD_PA board)
 make DEBUG=1 -j20
 
 # Build Release version (SPI interface)
 make DEBUG=0 COMM=SPI -j20
+
+# Build DOPPLER tracker for SMD_OP
+make APP=DOPPLER BOARD=SMD_OP LPM=SHUTDOWN -j20
+
+# Build UW_DOPPLER underwater tracker
+make APP=UW_DOPPLER BOARD=SMD_STDALONE -j20
+
+# Build combined firmware (app + bootloader)
+make full
 
 # Clean build artifacts
 make clean
@@ -48,7 +57,10 @@ make clean
 | Modify low power behavior | `Kineis/Lpm/Src/lpm.c` |
 | Change GPIO configuration | `Core/Src/gpio.c` |
 | Add new error codes | `Kineis/Extdep/Conf/kineis_sw_conf.h` |
-| Modify linker sections | `STM32WL55JCIX_FLASH.ld` |
+| Add a new board BSP | `Core/Inc/bsp/bsp_smd_*.h` |
+| Modify DOPPLER behavior | `Kineis/App/kns_app_doppler.c` |
+| Modify UW_DOPPLER behavior | `Kineis/App/kns_app_uw_doppler.c` |
+| Modify linker sections | `STM32WL55XX_FLASH_APP.ld` |
 | Change build options | `Makefile` |
 
 ---
@@ -108,31 +120,37 @@ bool bMGR_AT_CMD_MYCOMMAND_cmd(uint8_t *pu8_cmdParamString, enum atcmd_type_t e_
 }
 ```
 
-### Step 3: Register the Command
+### Step 3: Add Index to Enum
+
+In `Kineis/App/Managers/MGR_AT_CMD/Inc/mgr_at_cmd_list.h`, add your command index to the `atcmd_idx_t` enum **before** `ATCMD_MAX_COUNT`:
+
+```c
+enum atcmd_idx_t {
+    // ... existing commands ...
+    AT_MYCOMMAND,     /**< My new command */
+    ATCMD_MAX_COUNT,  // This auto-increments
+    ATCMD_UNKNOWN_COMMAND = ATCMD_MAX_COUNT
+};
+```
+
+> **Note:** `ATCMD_MAX_COUNT` is the last value in an enum, not a `#define`. Adding entries before it automatically updates the count.
+
+### Step 4: Register in Command Table
 
 In `Kineis/App/Managers/MGR_AT_CMD/Src/mgr_at_cmd_list.c`:
 
 ```c
-// 1. Update ATCMD_MAX_COUNT in the header if needed
-
-// 2. Add to the command array
 const struct atcmd_desc_t cas_atcmd_list_array[ATCMD_MAX_COUNT] = {
     // ... existing commands ...
 
     { "AT+MYCOMMAND", 12, bMGR_AT_CMD_MYCOMMAND_cmd},  // 12 = strlen("AT+MYCOMMAND")
 };
 
-// 3. Update atcmd_version if this is a significant change
-const char *atcmd_version = "v0.7";
+// Update atcmd_version if this is a significant change
+const char *atcmd_version = "v0.8";
 ```
 
-### Step 4: Update Header Count
-
-In `Kineis/App/Managers/MGR_AT_CMD/Inc/mgr_at_cmd_list.h`:
-
-```c
-#define ATCMD_MAX_COUNT 18  // Increment this!
-```
+> **Important:** If your command name is a prefix of another (e.g., `AT+SWS` vs `AT+SWSCFG`), list the **longer** command first in the array to avoid prefix shadowing in the dispatcher.
 
 ---
 
@@ -417,15 +435,15 @@ For real-time debugging without UART overhead, configure RTT in your debugger.
 
 ### Makefile Variables Reference
 
-| Variable | Values | Description |
-|----------|--------|-------------|
-| `DEBUG` | 0, 1 | Debug build with symbols |
-| `VERBOSE` | 0, 1 | Enable verbose logging |
-| `COMM` | UART, SPI | Communication interface |
-| `APP` | GUI, STANDALONE | Application mode |
-| `MAC_PRFL` | BASIC, BLIND | MAC profile |
-| `LPM` | NONE, SLEEP, STOP, STDBY, SHTDWN | Low power mode |
-| `KRD_BOARD` | KRD_FW_MP, KRD_FW_LP | Hardware variant |
+| Variable | Values | Default | Description |
+|----------|--------|---------|-------------|
+| `DEBUG` | 0, 1 | 1 | Debug build with symbols |
+| `VERBOSE` | 0, 1 | 1 | Enable verbose logging |
+| `COMM` | UART, SPI | UART | Communication interface |
+| `APP` | GUI, STDLN, UW_DOPPLER, DOPPLER | GUI | Application mode |
+| `BOARD` | SMD_PA, SMD_NOPA, SMD_STDALONE, SMD_OP | SMD_PA | Hardware board variant |
+| `MAC_PRFL` | BASIC, BLIND | BASIC | MAC profile |
+| `LPM` | NONE, SLEEP, STOP, STANDBY, SHUTDOWN | NONE | Low power mode |
 
 ### Example Build Commands
 
@@ -433,14 +451,17 @@ For real-time debugging without UART overhead, configure RTT in your debugger.
 # Full debug build for development
 make DEBUG=1 VERBOSE=1 COMM=UART -j20
 
-# Production UART build
-make DEBUG=0 VERBOSE=0 COMM=UART -j20
+# Production GUI build
+make DEBUG=0 VERBOSE=0 COMM=UART MAC_PRFL=BLIND LPM=STANDBY -j20
 
-# Production SPI build with BLIND MAC
-make DEBUG=0 VERBOSE=0 COMM=SPI MAC_PRFL=BLIND -j20
+# DOPPLER tracker for SMD_OP deployment
+make DEBUG=0 VERBOSE=0 APP=DOPPLER BOARD=SMD_OP LPM=SHUTDOWN -j20
 
-# Low power variant
-make DEBUG=0 COMM=UART KRD_BOARD=KRD_FW_LP -j20
+# UW_DOPPLER underwater tracker
+make DEBUG=0 VERBOSE=0 APP=UW_DOPPLER BOARD=SMD_STDALONE MAC_PRFL=BLIND LPM=STOP -j20
+
+# Build combined app + bootloader
+make full
 ```
 
 ---
