@@ -343,7 +343,7 @@ After successful build, files are generated in `build/`:
 | Script | Description |
 |--------|-------------|
 | `STM32WL55XX_FLASH_APP.ld` | Application with bootloader (204KB app) - **Default** |
-| `STM32WL55XX_FLASH_CM4.ld` | Standalone app without bootloader (full 236KB) |
+| `STM32WL55XX_FLASH_CM4.ld` | Standalone app without bootloader (full 236KB) - No DFU support |
 
 ### Flash Memory Layout (with bootloader)
 

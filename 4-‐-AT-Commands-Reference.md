@@ -45,18 +45,16 @@ AT+PING?
 
 ### AT+VERSION
 
-Returns the AT command interface version and list of supported commands.
+Returns the AT command interface version.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+VERSION?` | `+VERSION=<version>,<cmd1>,<cmd2>,...` |
-
-**Response format:** `+VERSION=v0.6,AT+VERSION,AT+PING,AT+FW,...`
+| Status | `AT+VERSION=?` | `+VERSION=<version>` |
 
 **Example:**
 ```
-AT+VERSION?
-+VERSION=v0.6,AT+VERSION,AT+PING,AT+FW,AT+ADDR,AT+ID,AT+SECKEY,AT+SN,AT+RCONF,AT+SAVE_RCONF,AT+LPM,AT+MC,AT+TCXO_WU,AT+TX,AT+CW,AT+UDATE,AT+KMAC
+AT+VERSION=?
++VERSION=v0.7
 +OK
 ```
 
@@ -810,6 +808,60 @@ Dumps or clears the event log. Same format as DOPPLER AT+LOG.
 ### AT+LED, AT+BATCFG (UW_DOPPLER)
 
 Same as DOPPLER versions. Available on SMD_STDALONE only.
+
+---
+
+## Parameter Persistence (Flash vs RAM)
+
+Not all parameters survive a power cycle. The table below shows where each parameter is stored:
+
+### Persisted in Flash (survive power cycle)
+
+| Parameter | Command | Storage | Notes |
+|-----------|---------|---------|-------|
+| Device ID | `AT+ID` | Flash user data | One-time setup, provided by CLS |
+| Device Address | `AT+ADDR` | Flash user data | One-time setup, provided by CLS |
+| Security Key | `AT+SECKEY` | Flash user data | One-time setup, provided by CLS |
+| Radio Config | `AT+RCONF` + `AT+SAVE_RCONF` | Flash user data | Must call `SAVE_RCONF` to persist |
+| Message Counter | `AT+MC` | Flash user data | Auto-incremented by stack after each TX |
+| DOPPLER config | `AT+DPLCFG` + `AT+SAVE` | Flash NVM (CRC32) | msg_count, intervals, etc. |
+| UW_DOPPLER config | `AT+TXCFG`/`AT+SWSCFG` + `AT+SAVE` | Flash NVM (CRC32) | TX scheduling, SWS config |
+| Deploy mode | `AT+DEPLOY` + `AT+SAVE` | Flash NVM (CRC32) | 0=config, 1=deployed |
+| LED mode | `AT+LED` + `AT+SAVE` | Flash NVM (CRC32) | DOPPLER/UW_DOPPLER only |
+| WKU boot counter | auto | Flash (wear-leveled) | DOPPLER MCU_DONE mode only |
+
+### RAM only (lost on power cycle / reset)
+
+| Parameter | Command | Default | Notes |
+|-----------|---------|---------|-------|
+| **TCXO warmup** | `AT+TCXO_WU` / SPI `WRITE_TCXO_WU` | **2000ms** | Must re-send after each boot to change |
+| **LPM bitmap** | `AT+LPM` / SPI `WRITE_LPM` | Compile-time (`LPM=` flag) | Must re-send after each boot to change |
+| **MAC profile** | `AT+KMAC` | Compile-time (`MAC_PRFL=` flag) | Auto-loaded at boot from compile default |
+| Event log | `AT+LOG` | Empty | In SRAM2, survives warm resets but lost on power cycle |
+| SWS baselines | auto | From NVM or defaults | In SRAM2 retention, survives warm resets |
+
+### Implications for Host Integration
+
+**One-time setup** (after first flash):
+```
+AT+ID=<id>
+AT+ADDR=<addr>
+AT+SECKEY=<key>
+AT+RCONF=<rconf>
+AT+SAVE_RCONF
+```
+These persist forever. No need to re-send after power cycle.
+
+**Every boot** (if non-default values needed):
+```
+AT+TCXO_WU=100       ← only if you want faster than 2000ms default
+AT+LPM=0x04          ← only if you want STOP mode instead of compile default
+```
+
+**No action needed at boot:**
+- Radio config: already in flash from `SAVE_RCONF`
+- MAC profile: auto-loaded from compile-time default
+- Credentials (ID, ADDR, SECKEY): already in flash
 
 ---
 

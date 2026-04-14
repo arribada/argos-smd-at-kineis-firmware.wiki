@@ -149,7 +149,47 @@ Available modes:
 
 ---
 
-## 9. Connect Antenna
+## 9. Boot Timing and Communication Delays
+
+### UART Timing (9600 baud, 8N1)
+
+| Phase | Delay after power ON | Notes |
+|-------|---------------------|-------|
+| MCU boot complete | ~25ms | Clocks, GPIO, peripherals initialized |
+| UART ready (RX active) | ~25ms | `MGR_AT_CMD_start()` called |
+| `AT+PING` responds | **100ms** recommended | MAC init may still be running |
+| MAC profile ready (TX possible) | ~75-100ms | `KNS_MAC_INIT` processed by stack |
+| First `AT+TX` safe | **150ms** | MAC + radio fully initialized |
+
+**Recommended:** Wait **100ms** after power ON before sending the first AT command.
+
+Each AT command at 9600 baud takes ~12ms to transmit (12 chars x 10 bits / 9600). The response `+OK\r\n` takes ~4ms. A full PING round-trip is ~17ms.
+
+### SPI Timing
+
+| Phase | Delay | Notes |
+|-------|-------|-------|
+| Power ON to first PING | **100ms** | MCU boot ~25ms + MAC init ~50ms + margin |
+| Between CMD and NOP transaction | **30ms** | Standard for all commands |
+| After SAVE_RCONF (flash write) | **100ms** extra | Flash erase+write ~50ms, IRQs disabled |
+| After initiate_tx to first MAC_STATUS poll | **3000ms** | TCXO warmup + PA boot + margin |
+| MAC_STATUS poll interval | 500-1000ms | Until TX_DONE or timeout |
+| TX timeout (total) | **10000ms** | TCXO + PA + RF TX |
+| After DFU_ENTER ACK to DFU start | **200ms** | SMD reboots to bootloader |
+| Minimum inter-transaction gap | **1ms** | DMA re-arm time |
+
+### SPI Response Patterns (first byte on MISO)
+
+| Byte | Meaning | Host action |
+|------|---------|-------------|
+| `0x55` | A+ response frame | Parse normally |
+| `0xAA` | Idle (no response ready) | Retry after 30ms |
+| `0xBB` | BUSY (flash write in progress) | Retry after 100ms |
+| `0x00` | DMA not armed or SPI error | Retry, if persistent: reset SPI |
+
+---
+
+## 10. Connect Antenna
 
 Connect a 401 MHz compatible antenna to the u.FL connector before any transmission.
 
@@ -159,10 +199,10 @@ Test communication with:
 
 ---
 
-## 10. Next Steps
+## 11. Next Steps
 
-- **For AT command interface:** See the [AT Commands Reference](4-AT-Commands-Reference) for all commands
-- **For custom firmware integration:** See the [Software Integration Guide](7-Software-Integration-Guide)
+- **For AT command interface:** See the [AT Commands Reference](4-‐-AT-Commands-Reference) for all commands
+- **For custom firmware integration:** See the [Development Guide](6-‐-Development-guide)
 - **For hardware details:** See the [Wings-SMD Wiki](https://github.com/arribada/featherwings-argos-smd-hw/wiki)
 - **For certification:** Test with Adalm-PLUTO + EmulSat, then submit IQ records to CLS
 
