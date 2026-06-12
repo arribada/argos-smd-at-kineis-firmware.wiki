@@ -2,7 +2,9 @@ This page provides a complete reference for all AT commands supported by the Kin
 
 ## Overview
 
-The firmware implements an AT command interface (version **v0.7**) for communication over UART (9600 baud, 8N1) or SPI.
+The firmware implements an AT command interface (version **v0.8.1**) for communication over UART or SPI.
+
+**Baud rate:** `APP=UW_DOPPLER` uses **115200** baud (8N1, HSI clock - survives STOP2 cycling). Other apps (GUI, STDLN, DOPPLER) use 9600 baud (LSE clock).
 
 The available commands depend on the application mode (`APP`):
 - **General commands** are available in all modes (GUI, STDLN, DOPPLER, UW_DOPPLER)
@@ -513,6 +515,11 @@ AT+CW=0,0,0
 | AT+CW | No | Yes | Continuous/modulated wave |
 | AT+UDATE | No | Yes | Set date/time |
 | AT+KMAC | Yes | Yes | Get/Set MAC profile |
+| AT+KCFG | Yes | Yes | v11.1.0: MAC L1 timer bitmap (suspend/resume) |
+| AT+KEVT | Yes | No | v11.1.0: dump pending MAC events |
+| AT+DL | No | Yes | v11.1.0: Argos downlink RX (FEATURE_NOT_AVAILABLE on boards without RX HW) |
+| AT+GNSS | Yes | No | v11.1.0: GNSS position (FEATURE_NOT_AVAILABLE without GNSS HW) |
+| AT+PREPASS_EN | No | Yes | Prepass stub (GUI compatibility) |
 | AT+BOOT | No | Yes | Enter DFU bootloader mode |
 
 *Only available with `USE_RX_STACK` enabled.
@@ -533,15 +540,37 @@ AT+CW=0,0,0
 
 | Command | Status (?) | Action (=) | Description |
 |---------|:----------:|:----------:|-------------|
-| AT+SWS | Yes | Yes | Get SWS status / Enable-disable |
-| AT+SWSCFG | Yes | Yes | Get/Set SWS config |
-| AT+SWSFORCE | Yes | No | Force SWS measurement |
-| AT+TXCFG | Yes | Yes | Get/Set TX scheduling config |
-| AT+DEPLOY | Yes | Yes | Get/Set deploy mode |
-| AT+SAVE | No | Yes | Save config to NVM |
-| AT+LOG | Yes | Yes | Dump/Clear event log |
-| AT+LED | Yes | Yes | Get/Set LED mode (SMD_STDALONE) |
-| AT+BATCFG | Yes | Yes | Get/Set battery threshold (SMD_STDALONE) |
+| AT+SWS | Yes | Yes | SWS status / enable-disable |
+| AT+SWSCFG | Yes | Yes | SWS config (10 fields, incl. surface lockout) |
+| AT+SWSFORCE | Yes | Yes | Force SWS measurement |
+| AT+TXCFG | Yes | Yes | TX scheduling (7 fields: interval/growth/max/count/jitter/cooldown/seq_restart) |
+| AT+DEPLOY | Yes | Yes | Deploy mode (0=config, 1=deployed) |
+| AT+SAVE | Yes | Yes | Save config to NVM (CRC32) |
+| AT+LOG | Yes | Yes | Dump / clear event log (SRAM2) |
+| AT+LED | Yes | Yes | LED mode |
+| AT+BATCFG | Yes | Yes | Min TX battery voltage |
+| AT+RATECFG | Yes | Yes | Rate limiter window/max (default 100 TX/24h) |
+| AT+RATE | Yes | No | Rate limiter live state (blocked, retry_in) |
+| AT+RATECLEAR | No | Yes | Wipe the rate limiter ring |
+| AT+STATUS | Yes | No | 15-field runtime snapshot |
+| AT+DIAG | No | Yes | Self-test (SWS/BAT/REED + LED colour cycle) |
+| AT+MODE | Yes | Yes | OPERATIONAL / CONFIG / POWER_OFF |
+| AT+LOGLVL | Yes | Yes | Log threshold (0=TRACE..4=NONE) |
+| AT+UARTLOG | Yes | Yes | Gate spontaneous logs |
+| AT+PAYCFG | Yes | Yes | Payload format (0=legacy, 1=minimal F.6 24-bit) + stats window |
+| AT+STATS | Yes | No | Avg underwater/surface episode durations |
+| AT+LPMSTAT | Yes | No | STOP2 telemetry (uptime/slept/count/duty) |
+| AT+LPMTHR | Yes | Yes | LPM scheduler thresholds |
+| AT+DUTYCFG | Yes | Yes | Legacy duty-cycle config |
+| AT+LBCFG | Yes | Yes | Low-battery mode config |
+| AT+LB | Yes | No | Low-battery live state |
+| AT+TXSTATS | Yes | Yes | TX counters (clear via action) |
+| AT+PMLOG | Yes | Yes | Post-mortem flash log (dump / clear) |
+| AT+TEST | No | Yes | Forced TX burst (1-10) |
+| AT+RESET | No | Yes | Software reset |
+| AT+SHUTDOWN | No | Yes | Power off (0=magnet wake, N=RTC wake) |
+| AT+STOPTEST | No | Yes | STOP2 validation (1-60 s) |
+| AT+STANDBYTEST | No | Yes | Legacy STANDBY diagnostic (broken on SMD_STDALONE) |
 
 ---
 
@@ -714,100 +743,380 @@ Gets or sets battery protection threshold (SMD_STDALONE only).
 
 These commands are only available when built with `APP=UW_DOPPLER`.
 
+> **Console behaviour (UW_DOPPLER):** UART runs at **115200** baud (8N1). In STOP2 the
+> UART has no clock: the **first received byte wakes the chip and is lost**. Send a
+> bare `CR`, wait ~250 ms, then send the command. After a decoded command the console
+> stays awake for a 30 s grace window. In **production builds (`DEBUG=0`)** the UART is
+> torn down ~2 s after boot (silent sealed tag) — the magnet gesture (3 s hold →
+> CONFIG mode) or a `DEBUG=1` build is required to get the console back.
+>
+> The dispatcher only accepts the `AT+CMD=?` (status) and `AT+CMD=<args>` (action)
+> forms — a bare `AT+CMD` returns `+ERROR=1203`.
+
 ### AT+SWS
 
-Gets SWS (Salt Water Switch) status or enables/disables SWS.
+Salt Water Switch status / enable-disable.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+SWS=?` | `+SWS=<state>,<adc>,<air_bl>,<water_bl>,<threshold>,<enabled>` |
+| Status | `AT+SWS=?` | `+SWS=<state>,<adc>,<air_bl>,<water_bl>,<thr_min>,<enabled>` |
 | Action | `AT+SWS=<0\|1>` | `+OK` |
 
 | Field | Description |
 |-------|-------------|
 | `state` | 0=unknown, 1=surface, 2=underwater |
 | `adc` | Last raw ADC reading (0-4095) |
-| `air_bl` | Current air baseline |
-| `water_bl` | Current water baseline |
-| `threshold` | Detection threshold |
-| `enabled` | 1=enabled, 0=disabled |
+| `air_bl` / `water_bl` | NVM initial baselines (runtime-adapted values appear in the `[SWS]` logs) |
+| `thr_min` | Configured threshold floor |
+| `enabled` | 1=sampling active, 0=disabled |
+
+**Warning:** `enabled` is persisted by `AT+SAVE` *and* by the automatic NVM save on
+power-off. A temporary `AT+SWS=0` can therefore outlive a reboot if the tag powers
+off before you re-enable it.
 
 ---
 
 ### AT+SWSCFG
 
-Gets or sets SWS configuration parameters.
+SWS configuration (10 fields).
 
-| Mode | Syntax | Response |
-|------|--------|----------|
-| Status | `AT+SWSCFG=?` | `+SWSCFG=<thr_min>,<thr_max>,<air_init>,<water_init>,<interval_ms>,<max_dive_s>,<min_surf_s>` |
-| Action | `AT+SWSCFG=<thr_min>,<thr_max>,<air_init>,<water_init>,<interval_ms>,<max_dive_s>,<min_surf_s>` | `+OK` |
+| Mode | Syntax |
+|------|--------|
+| Status | `AT+SWSCFG=?` → `+SWSCFG=<thr_min>,<thr_max>,<air_init>,<water_init>,<int_surf_ms>,<int_uw_ms>,<max_dive_s>,<min_surf_s>,<delay_min_us>,<delay_max_us>` |
+| Action | `AT+SWSCFG=<same 10 fields>` → `+OK` |
 
-**Validation:** `thr_min < thr_max`, `water_init > air_init`, `interval_ms > 0`
+| Field | Default | Description |
+|-------|---------|-------------|
+| `thr_min` | 13 | Detection threshold floor (ADC counts) |
+| `thr_max` | 4095 | Threshold ceiling — keep 4095, sea water saturates the ADC |
+| `air_init` / `water_init` | 50 / 750 | Initial baselines (runtime adapts from there) |
+| `int_surf_ms` | 1000 | Sampling period at surface |
+| `int_uw_ms` | 500 | Sampling period underwater |
+| `max_dive_s` | 7200 | Dive timeout → recalibrate; ×3 → force surface |
+| `min_surf_s` | 10 | **Surface lockout**: after a surface detection the state machine refuses to re-enter UNDERWATER for this long (anti wave-splash). Bench note: space dive/surface manipulations by more than this value. |
+| `delay_min_us` / `delay_max_us` | 200 / 10000 | Excitation RC settle time bounds (linkit-v4 conform: max 10 ms) |
+
+**Validation:** `thr_min < thr_max`, `water_init > air_init`, intervals > 0,
+`delay_min ≤ delay_max ≤ 65535`.
 
 ---
 
 ### AT+SWSFORCE
 
-Forces an immediate SWS measurement and returns the result.
+Forces an immediate SWS measurement (status or action form accepted).
 
-| Mode | Syntax | Response |
-|------|--------|----------|
-| Action | `AT+SWSFORCE` | `+SWS=<state>,<adc>` then `+OK` |
+```
+AT+SWSFORCE=?
++SWS=1,102
++OK
+```
 
 ---
 
 ### AT+TXCFG
 
-Gets or sets the TX scheduling configuration.
+TX scheduling configuration (7 fields; legacy 4/5/6-field forms accepted, missing
+fields keep their current value).
 
-| Mode | Syntax | Response |
-|------|--------|----------|
-| Status | `AT+TXCFG=?` | `+TXCFG=<interval_s>,<growth%>,<max_interval_s>,<max_count>` |
-| Action | `AT+TXCFG=<interval_s>,<growth%>,<max_interval_s>,<max_count>` | `+OK` |
+| Mode | Syntax |
+|------|--------|
+| Status | `AT+TXCFG=?` → `+TXCFG=<interval_s>,<growth%>,<max_interval_s>,<max_count>,<jitter%>,<cooldown_s>,<seq_restart_s>` |
+| Action | `AT+TXCFG=<interval_s>,<growth%>,<max_interval_s>,<max_count>[,<jitter%>[,<cooldown_s>[,<seq_restart_s>]]]` |
 
-**TX Interval Formula:** `T(n) = T_initial * (1 + growth/100)^n`
-
-| Parameter | Type | Range | Default | Description |
-|-----------|------|-------|---------|-------------|
-| `interval_s` | uint16 | 1-65535 | 10 | Initial TX interval (seconds) |
-| `growth%` | uint8 | 0-255 | 10 | Interval growth percentage |
-| `max_interval_s` | uint16 | 1-65535 | 600 | Maximum interval cap |
-| `max_count` | uint8 | 0-255 | 0 | Max TX per surface (0=unlimited) |
+| Field | Range | Default | Description |
+|-------|-------|---------|-------------|
+| `interval_s` | 1-65535 | 10 | Initial gap between TXs of a surface burst |
+| `growth%` | 0-255 | 50 | Interval growth per TX: `T(n) = T0 × (1+g/100)^n` |
+| `max_interval_s` | 1-65535 | 180 | Interval cap |
+| `max_count` | 0-255 | 3 | TXs per sequence (0 = unlimited) |
+| `jitter%` | 0-50 | 10 | Random ± applied to each interval (anti-collision) |
+| `cooldown_s` | 0-65535 | 60 | Post-TX quiet time for **periodic** TXs. Does NOT delay the first TX of a re-surface — that one fires within the 0-500 ms anti-collision window. |
+| `seq_restart_s` | 0-65535 | 120 | Once `max_count` is reached, a new sequence (new MC) starts after this much time at surface |
 
 ---
 
-### AT+DEPLOY (UW_DOPPLER)
-
-Gets or sets deploy mode. Same behavior as DOPPLER deploy mode.
+### AT+DEPLOY
 
 | Mode | Syntax | Response |
 |------|--------|----------|
 | Status | `AT+DEPLOY=?` | `+DEPLOY=<0\|1>` |
 | Action | `AT+DEPLOY=<0\|1>` | `+OK` |
 
-| Value | Description |
-|-------|-------------|
-| `0` | Config mode: SWS runs but no satellite TX, UART always active |
-| `1` | Deployed: TX enabled, UART disabled after 5s boot window |
+`0` = config (SWS runs, no satellite TX). `1` = deployed (TX enabled).
 
 ---
 
-### AT+SAVE (UW_DOPPLER)
+### AT+SAVE
 
-Saves all configuration (TX, SWS, deploy, LED, battery) to NVM flash.
-
----
-
-### AT+LOG (UW_DOPPLER)
-
-Dumps or clears the event log. Same format as DOPPLER AT+LOG.
+Persists the whole NVM config block (TX, SWS, deploy, LED, battery, rate, LB,
+LPMTHR, PAYCFG…) to flash with CRC32. Config is **also auto-saved on power-off**
+(magnet gesture or `AT+SHUTDOWN`).
 
 ---
 
-### AT+LED, AT+BATCFG (UW_DOPPLER)
+### AT+LOG
 
-Same as DOPPLER versions. Available on SMD_STDALONE only.
+Event log (SRAM2 ring, survives warm resets, lost on VBAT cut).
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+LOG=?` | `+LOG=<count>` then one line per entry |
+| Action | `AT+LOG=0` | Clears the log, `+OK` |
+
+Entry format: `#NNN <sev> t=<tick> e=<type> s=<state> d=<data>` where `<sev>` is
+`T/I/W/E`.
+
+---
+
+### AT+LED
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+LED=?` | `+LED=<0\|1\|2>` (`N/A` without RGB LED) |
+| Action | `AT+LED=<0\|1\|2>` | `+OK` |
+
+`0` off, `1` on, `2` on for 24 h then auto-off. Gesture/commissioning indications
+(magnet phases, `AT+DIAG` cycle) bypass this gate on purpose.
+
+---
+
+### AT+BATCFG
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+BATCFG=?` | `+BATCFG=<min_tx_mV>,<current_mV>` |
+| Action | `AT+BATCFG=<min_tx_mV>` | `+OK` |
+
+TX is inhibited below `min_tx_mV`.
+
+---
+
+### AT+RATECFG / AT+RATE / AT+RATECLEAR
+
+Global TX rate limiter — the only gate that can block even the first TX of a
+surface event (last-resort battery protection).
+
+| Command | Syntax | Response |
+|---------|--------|----------|
+| `AT+RATECFG=?` | status | `+RATECFG=<window_s>,<max_tx>` |
+| `AT+RATECFG=<window_s>,<max_tx>` | action | `+OK` (persist with `AT+SAVE`) |
+| `AT+RATE=?` | status | `+RATE=<count>,<max_tx>,<window_s>,<blocked>,<retry_in_s>` |
+| `AT+RATECLEAR` (with `=`: `AT+RATECLEAR=1`) | action | wipes the ring, `+OK` |
+
+Default **100 TX / 86400 s**. With 3-TX sequences that is ~33 surfacings per day —
+size it against the expected animal behaviour. When TXs mysteriously stop, check
+`AT+RATE=?` first (`blocked=1` + `Rate limit hit` in the logs).
+
+---
+
+### AT+STATUS
+
+One-line runtime snapshot (15 comma-separated fields).
+
+```
+AT+STATUS=?
++STATUS=<state>,<uptime_s>,<reset_count>,<crash_count>,<last_err>,<sws_state>,<sws_adc>,<bat_mV>,<deploy>,<tx_session>,<rate_count>,<rate_max>,<rate_blocked>,<lb_active>,<sws_fault>
+```
+
+`state`: app FSM (4 = MONITORING). `sws_state`: 0/1/2 as in `AT+SWS`.
+`sws_fault`: bitfield, 0 = healthy.
+
+---
+
+### AT+DIAG
+
+Commissioning self-test (action form, e.g. `AT+DIAG=1`): forces an SWS measurement,
+reads battery and reed, and runs a ~3.6 s LED colour cycle (R, G, B solid then
+W, V, C, Y soft-PWM) that bypasses `AT+LED=0`.
+
+```
++DIAG=<sws_ok>,<sws_adc>,<bat_ok>,<bat_mV>,<reed_present>,<led_ok>,<sws_fault>
+```
+
+---
+
+### AT+MODE
+
+Query or switch the gesture-FSM mode (same transitions as the magnet gestures).
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+MODE=?` | `+MODE=<0\|1\|2>` |
+| Action | `AT+MODE=<0\|1\|2>` | `+OK` |
+
+`0` = OPERATIONAL (production: UART torn down ~50 ms after the `+OK`),
+`1` = CONFIG (console + logs on, SWS paused), `2` = POWER_OFF request.
+
+---
+
+### AT+LOGLVL
+
+Runtime log severity threshold.
+
+| Value | Level |
+|-------|-------|
+| 0 | TRACE (firehose — SWS samples, STOP2 cycles; can saturate 115200 baud) |
+| 1 | INFO (default) |
+| 2 | WARNING |
+| 3 | ERROR |
+| 4 | NONE |
+
+`AT+LOGLVL=?` → `+LOGLVL=<n>`, `AT+LOGLVL=<n>` → `+OK`. Resets to default on reboot.
+
+---
+
+### AT+UARTLOG
+
+Gates spontaneous log output (AT responses always go out).
+`AT+UARTLOG=?` → `+UARTLOG=<0|1>`; `AT+UARTLOG=<0|1>` → `+OK`.
+
+---
+
+### AT+PAYCFG
+
+TX payload format + statistics sliding window. Persisted in NVM (v8).
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+PAYCFG=?` | `+PAYCFG=<format>,<window_h>` |
+| Action | `AT+PAYCFG=<format>,<window_h>` | `+OK` |
+
+| `format` | Frame |
+|----------|-------|
+| 0 | Legacy: 3-bit header `011` + last-position(8) + battery(7) + low-batt(1), zero-padded to the modulation size (LDA2/LDA2L get CRC8 at byte 23) |
+| 1 | **Minimal F.6 Doppler frame, 24 bits**: `hdr(3)=011` + `avg_surface_min(5, saturates at 31)` + `battery(7, (mV-2700)/20)` + `low_batt(1)` + `CRC8(8)` (Argos poly 0x8380, init 0, over bits 0..15). batt/low sit at the stock F.6 offsets; the surface average replaces the last-position field and the CRC fills the reserved byte. Per-modulation size: VLDA4 24 bits, LDA2 32 (24-bit packet + envelope CRC8 at byte 3), LDK 128 (zero pad), LDA2L 196 (legacy CRC at byte 23). |
+
+`window_h` (1-48): sliding window in hours feeding the average underwater/surface
+episode durations (48 × 1 h buckets).
+
+---
+
+### AT+STATS
+
+Sliding-window episode statistics (read-only).
+
+```
+AT+STATS=?
++STATS=<avg_uw_min>,<avg_surf_min>,<n_uw>,<n_surf>,<window_h>
+```
+
+Averages are per completed episode, in minutes, over the configured window.
+
+---
+
+### AT+LPMSTAT
+
+Low-power telemetry (read-only).
+
+```
+AT+LPMSTAT=?
++LPMSTAT=<uptime_ms>,<stop2_ms>,<stop2_count>,<duty_awake_x1000>
+```
+
+`duty_awake_x1000` = awake fraction in 0.1 % units (e.g. `15` = 1.5 % awake).
+
+---
+
+### AT+LPMTHR
+
+Event-driven LPM scheduler thresholds.
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+LPMTHR=?` | `+LPMTHR=<spin_ms>,<sleep_ms>,<enabled>` |
+| Action | `AT+LPMTHR=<spin_ms>,<sleep_ms>,<enabled>` | `+OK` |
+
+Idle gaps shorter than `spin_ms` busy-wait; gaps above it go to STOP2 with an RTC
+deadline wake (the historical SLEEP/LPTIM middle tier is retired). Constraint:
+`sleep_ms ≥ spin_ms`. Persisted via `AT+SAVE`.
+
+---
+
+### AT+DUTYCFG
+
+Legacy event-driven duty-cycle (pre-deadline-scheduler). Still functional.
+
+| Mode | Syntax |
+|------|--------|
+| Status | `AT+DUTYCFG=?` → `+DUTYCFG=<uw_s>,<surf_s>,<en>,<shutdown_thr_s> (sb_wake=<0\|1>,tx_due=<0\|1>)` |
+| Action | `AT+DUTYCFG=<uw_s>,<surf_s>,<en>[,<shutdown_thr_s>]` |
+
+---
+
+### AT+LBCFG / AT+LB
+
+Low-battery mode: degraded TX cadence below a voltage threshold.
+
+| Command | Response |
+|---------|----------|
+| `AT+LBCFG=?` | `+LBCFG=<enter_mV>,<exit_mV>,<tx_interval_s>,<tx_max_s>,<tx_max_count>` |
+| `AT+LBCFG=<5 fields>` | `+OK` (`enter_mV=0` disables; otherwise `exit_mV > enter_mV`, 1500-5000 mV) |
+| `AT+LB=?` | `+LB=<active>,<current_mV>,<enter_mV>,<exit_mV>` |
+
+---
+
+### AT+TXSTATS
+
+Persistent TX counters (retention RAM).
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+TXSTATS=?` | `+TXSTATS=<attempts>,<done>,<timeouts>,<errors>,<consec_fail>,<worst_consec>` |
+| Action | `AT+TXSTATS=0` | Clears counters |
+
+---
+
+### AT+PMLOG
+
+Post-mortem flash log (dedicated page at `0x08032000`, survives VBAT loss).
+
+| Mode | Syntax | Response |
+|------|--------|----------|
+| Status | `AT+PMLOG=?` | `+PMLOG=<count>` then `#NNN s=<sev> t=<type> st=<state> d=<data> tk=<tick_s> seq=<n>` per entry |
+| Action | `AT+PMLOG=0` | Clears the log |
+
+---
+
+### AT+TEST
+
+Forced TX burst for bench validation — bypasses surface/deploy/cooldown/backoff
+gates (rate limiter still applies).
+
+```
+AT+TEST=<1..10>
++TEST=<queued>
++OK
+```
+
+---
+
+### AT+RESET
+
+`AT+RESET=1` → `+OK` then NVIC system reset (~100 ms later so the response flushes).
+
+---
+
+### AT+SHUTDOWN
+
+`AT+SHUTDOWN=<wake_seconds>` (action only, strict parse — garbage is rejected).
+
+| Value | Behaviour |
+|-------|-----------|
+| `0` | Magnet-only power-off: NVM save, PWR_LATCH release, STOP2 soft-off fallback when VDD is bench-maintained. Wake = reed/magnet (or NRST). |
+| `1..131072` | RTC auto-wake after N seconds (cold boot, cause `[BP]`). |
+
+UART drops right after `+OK`. Measured floor on SMD_STDALONE: ~21-24 µA.
+
+---
+
+### AT+STOPTEST / AT+STANDBYTEST
+
+`AT+STOPTEST=<1..60>`: direct STOP2 entry, prints `+STOPTEST=woke` on RTC wake
+(no cold boot). Production validation path.
+
+`AT+STANDBYTEST=<1..60>`: legacy diagnostic — **STANDBY is broken on SMD_STDALONE**
+(wakes in ~22 ms); kept only to exercise the entry/wake wiring. Production uses
+STOP2.
 
 ---
 
