@@ -483,3 +483,21 @@ J-Link> unlock Kinetis
 - [AT Commands Reference](4-AT-Commands-Reference) - Test the firmware
 - [Firmware Architecture](5-Firmware-Architecture) - Understand the code
 - [Developer Integration Guide](8-Developer-Integration-Guide) - Modify and extend
+
+## Quick reference — make targets (v3.6.0+)
+
+`make help` prints the full list. Essentials:
+
+| Target | Effect |
+|---|---|
+| `make flash` | full image (app + bootloader), erases `0x08000000-0x0803B000`, **FLASH_USER preserved** |
+| `make flash-app` | app only, bootloader kept |
+| `make flash-recover` | **NRST-pulse attach** (r0/r1) + app flash — the only reliable path when the chip is in STOP2/soft-off and plain SWD attach fails ("Failed to initialize DAP") |
+| `make reset` | NRST pulse only — wakes a deaf board without reflashing |
+| `make erase` | wipe app+bootloader, credentials/NVM preserved |
+| `make erase-all` | full chip erase **including ID/ADDR/SECKEY/RCONF/NVM/MC** — dangerous |
+
+Bench rules learned the hard way:
+- `make clean` is MANDATORY when changing any build flag (`DEBUG`, `BOARD`, `APP`, `REED_*`): make does not track flag changes and silently links stale objects.
+- Unplug the J-Link probe for any reed/gesture/power-off test — SWO (PB3) is tied to the reed node on the SMD_STDALONE bench wiring.
+- Production builds (`DEBUG=0`) tear the UART down ~2 s after boot: console re-entry is the 3 s magnet gesture (CONFIG mode), not a terminal retry.
