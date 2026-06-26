@@ -265,29 +265,36 @@ AT+SAVE_RCONF
 
 ### AT+LPM
 
-Gets or sets the allowed Low Power Modes bitmap.
+Gets or sets the allowed Low Power Modes bitmap, and optionally forces a specific
+mode. See **[[Low Power Modes|8-‐-Low-Power-Modes]]** for measured current and the
+STANDBY vs SHUTDOWN difference.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+LPM?` | `+LPM=0x<hex_bitmap>` |
-| Action | `AT+LPM=0x<hex_bitmap>` | `+OK` or `+ERROR=<code>` |
+| Status | `AT+LPM?` | `+LPM=0x<bitmap>` or `+LPM=0x<bitmap>,0x<forced>` |
+| Action (set bitmap) | `AT+LPM=0x<bitmap>` | `+OK` or `+ERROR=<code>` |
+| Action (force mode) | `AT+LPM=0x<bitmap>,0x<forced>` | `+OK` or `+ERROR=<code>` |
 
-**Bitmap Values:**
-| Bit | Value | Mode |
-|-----|-------|------|
-| 0 | 0x01 | NONE (no low power) |
-| 1 | 0x02 | SLEEP |
-| 2 | 0x04 | STOP |
-| 3 | 0x08 | STANDBY |
-| 4 | 0x10 | SHUTDOWN |
+**Mode values (bitmap, not sequential):**
+| Value | Mode |
+|-------|------|
+| 0x00 | NONE (no low power) |
+| 0x01 | SLEEP |
+| 0x02 | STOP |
+| 0x04 | STANDBY |
+| 0x08 | SHUTDOWN |
+
+> STANDBY is `0x04`, SHUTDOWN is `0x08`. **Hex only** — `AT+LPM=4` (decimal) is
+> rejected with `+ERROR=1200`. The 2-argument form forces a mode (`forced=0x00`
+> clears it); needed because the MAC otherwise keeps the module in STANDBY at rest.
 
 **Example:**
 ```
 AT+LPM?
-+LPM=0x1F
++LPM=0x0F
 +OK
 
-AT+LPM=0x04
+AT+LPM=0x0F,0x04     ← force STANDBY
 +OK
 ```
 
@@ -1164,7 +1171,7 @@ These persist forever. No need to re-send after power cycle.
 **Every boot** (if non-default values needed):
 ```
 AT+TCXO_WU=100       ← only if you want faster than 2000ms default
-AT+LPM=0x04          ← only if you want STOP mode instead of compile default
+AT+LPM=0x02          ← only if you want STOP as deepest mode instead of compile default
 ```
 
 **No action needed at boot:**
