@@ -36,6 +36,10 @@ sudo apt install gcc-arm-none-eabi make git python3
 
 ---
 
+### Installation (Dev Container)
+
+Prefer a zero-setup, reproducible toolchain? Build and unit-test inside a container (Docker) instead of installing the toolchain locally - see **[[Dev Container|9-‐-Dev-Container]]**.
+
 ## Quick Start
 
 ### Clone and Build
