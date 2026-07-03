@@ -308,7 +308,7 @@ Transmits user data to the Argos satellite network.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Action | `AT+TX=<hex_data>[,0x<attr>]` | `+OK` then `+TX=<status>,<data>` |
+| Action | `AT+TX=<hex_data>[,0x<attr>]` | `+OK` then `+TX=<status>,<data>,<hdlr>` |
 
 **Parameters:**
 - `hex_data`: User payload in hexadecimal (max 24 bytes for LDA2/VLD protocols, up to 632 bytes for HDA4)
@@ -317,16 +317,20 @@ Transmits user data to the Argos satellite network.
 **Asynchronous Responses:**
 | Response | Description |
 |----------|-------------|
-| `+TX=0,<data>` | Transmission successful |
-| `+TX=<error>,<data>` | Transmission failed (4=timeout, 100=RF error) |
+| `+TX=0,<data>,<hdlr>` | Transmission successful |
+| `+TX=<error>,<data>,<hdlr>` | Transmission failed (4=timeout, 100=RF error) |
 | `+TXACK=0` | Acknowledgment transmitted successfully |
 | `+TXACK=<error>` | Acknowledgment failed |
+
+- `<hdlr>`: signed 16-bit Kineis TX **frame handler** (decimal), **appended at the END** of the line. `-1` if none. It identifies the frame in the stack's TX FIFO and lets a host correlate an async result to the message it submitted.
+
+> **Backward-compatibility note — differs from the Kineis KIM reference.** This firmware appends the handler **last** and keeps the accept reply as `+OK` (there is **no** `+HDLR=` line). `<status>` and `<data>` keep their original positions, so a host parsing only the first two fields is unaffected. The KIM / `krd_fw` reference instead puts the handler **first** (`+HDLR=<hdlr>` on accept, then `+TX=<hdlr>,<status>,<data>`) — **not** wire-compatible with this firmware. Over SPI the same handler is read via the separate command `CMD_READ_TX_HDLR` (0x40).
 
 **Example:**
 ```
 AT+TX=AABBCCDD
 +OK
-+TX=0,AABBCCDD
++TX=0,AABBCCDD,5
 ```
 
 ---

@@ -228,6 +228,7 @@ The SPI command parser handles binary communication:
 - Parses binary command/parameter format
 - Supports same functionality as AT commands
 - Returns binary status and data responses
+- TX result is **polled**: the master polls `CMD_MAC_STATUS` (0x03) until `MAC_TX_DONE`; the TX **frame handler** is then read via the separate command `CMD_READ_TX_HDLR` (**0x40**, `int16` little-endian). Because it is a separate command, the `MAC_STATUS` response stays 2 bytes — existing masters are unaffected. See the [[BLIND Mode & TX Signaling|10-‐-BLIND-Mode-and-TX-Signaling]] page.
 
 **Standalone Mode (`APP=STDLN`)**
 

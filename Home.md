@@ -23,6 +23,7 @@ This firmware is designed for the STM32WL55xx-based Argos SMD module, providing 
 7. **[[UW_DOPPLER Deep Dive|7-‐-UW_DOPPLER-Deep-Dive]]** - Sealed underwater tracker architecture, LPM strategy, SWS, gesture, TX scheduler
 8. **[[Low Power Modes|8-‐-Low-Power-Modes]]** - LPM modes, `AT+LPM` force command, measured current, STANDBY vs SHUTDOWN
 9. **[[Dev Container|9-‐-Dev-Container]]** - Optional reproducible Linux build/test/IDE environment (Docker), toolchain pinned to match the validated build
+10. **[[BLIND Mode & TX Signaling|10-‐-BLIND-Mode-and-TX-Signaling]]** - MAC profiles (BASIC/BLIND), TX success/progress over UART & SPI, the frame handler, and the KIM backward-compatibility note
 
 ---
 
