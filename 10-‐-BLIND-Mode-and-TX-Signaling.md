@@ -54,7 +54,16 @@ SPI is **poll-based** (the master clocks a fixed length per command):
 
 `CMD_READ_TX_HDLR` is a **separate command** so the `MAC_STATUS` response stays 2 bytes — existing
 masters that never send `0x40` are unaffected (`SPICMD_MAX_COUNT` bumped `0x40`→`0x41`, no existing
-opcode shifted; `spicmd_version` → v0.9.0).
+opcode shifted; `spicmd_version` → v1.0.0). The handler is also refreshed on the accept reply
+(`KNS_MAC_OK`), so a master may read it right after pushing the TX, before `TX_DONE`.
+
+**Configuring BLIND over SPI (v1.0.0):** `CMD_WRITE_KMAC` (0x10) now accepts the profile config in the
+**A+ frame payload**: `DATA = [profile_id][7-byte ctx]` (`KNS_MAC_BLIND_usrCfg_t`, packed little-endian:
+`retx_nb` i8 ≥ 1, `nb_parrallel_msg` u8, `retx_period_s` u32 LE, `per_offset` i8). The copy is
+triple-gated — profile id must be BLIND, the frame must be **A+** (in legacy mode the received size is
+the raw DMA clock count, so bus padding could be mistaken for a config), and the full 7 ctx bytes must
+be present. Any other case (BASIC/NONE, legacy master, id-only payload) keeps `blindCfg = {0}` —
+byte-identical to the previous firmware. Verify with `CMD_READ_KMAC` (0x0E), which echoes id + ctx.
 
 BLIND over SPI (GUI/STDLN SPI builds): same one-`TX_DONE`-per-sequence semantics as UART; no per-retx
 granularity.

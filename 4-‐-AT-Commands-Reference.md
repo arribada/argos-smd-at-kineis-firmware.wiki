@@ -2,7 +2,7 @@ This page provides a complete reference for all AT commands supported by the Kin
 
 ## Overview
 
-The firmware implements an AT command interface (version **v0.8.1**) for communication over UART or SPI.
+The firmware implements an AT command interface (version **v1.0.0**) for communication over UART or SPI. (v1.0.0 adds the TX frame handler appended to `+TX` responses and, over SPI, `CMD_READ_TX_HDLR` 0x40 + BLIND profile config via `WRITE_KMAC` — all backward-compatible.)
 
 **Baud rate:** `APP=UW_DOPPLER` uses **115200** baud (8N1, HSI clock - survives STOP2 cycling). Other apps (GUI, STDLN, DOPPLER) use 9600 baud (LSE clock).
 
