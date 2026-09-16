@@ -1,12 +1,12 @@
 # Argos SMD AT Kineis Firmware - Wiki
 
-> **Note:** This wiki reflects the **v2** firmware currently on the `v2` branch, under review and to be released soon. The `v2` branch introduces DOPPLER/UW_DOPPLER application modes, DFU bootloader, multi-board BSP support, and deploy mode. Until the release, refer to the `main` branch for the stable v1.x documentation.
+> **Note:** This wiki reflects the **v2** firmware currently on the `v2` branch, under review and to be released soon. The `v2` branch introduces DOPPLER/UW_DOPPLER application modes, DFU bootloader, multi-board BSP support, and deploy mode. Until the release, refer to the `main` branch for the stable v1.x documentation.- Low Power Mode (LPM) management (SLEEP, STOP, STANDBY, SHUTDOWN)
 
 ## Overview
 
 This wiki provides comprehensive documentation for the **Argos SMD AT Kineis Firmware** repository.
 
-A doxygen document can also be found inside /docs folder.
+A Doxygen reference is generated with `make doc` into `Kineis/Doc/krd_fw/` (open `html/index.html`).
 
 This firmware is designed for the STM32WL55xx-based Argos SMD module, providing satellite uplink communication via the Kineis/Argos network.
 
@@ -36,7 +36,7 @@ This firmware is designed for the STM32WL55xx-based Argos SMD module, providing 
   - **UW_DOPPLER** - Autonomous underwater/surface tracker with Salt Water Switch (SWS)
 - **Deploy mode** with 5s UART boot window for field reconfiguration
 - Configurable MAC profiles (BASIC and BLIND)
-- Low Power Mode (LPM) management (SLEEP, STOP, STANDBY, SHUTDOWN)
+- Low Power Mode (LPM) management (SLEEP, STOP, STANDBY, SHUTDOWN). v2 default build allows all modes (bitmap `0x0F`); STANDBY/SHUTDOWN are exited by a rising edge on PB3 (module pad P23), see [[Low Power Modes|8-‐-Low-Power-Modes]]
 - Compatible with all Kineis modulations: LDA2, LDA2L, LDK, VLDA4
 - **DFU Bootloader** for firmware updates via UART or SPI
 - Pre-certified by CLS/CNES
