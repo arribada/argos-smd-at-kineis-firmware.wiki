@@ -210,13 +210,11 @@ The forced mode is also clipped by the allowed bitmap: `AT+LPM=0x03,0x04` ends i
 
 ---
 
-## Known firmware gaps (v2, commit 1fc8e0e)
+## Known firmware gaps (v2)
 
 Differences between the code and its own comments or expected behaviour, found while checking this page. They do not change the host procedure above.
 
 | Area | What the code does | Impact |
 |------|--------------------|--------|
-| Wake-up pin comments | The comments of `LPM_configWakeUpPins()` still describe "WKUP2 (PC13, user button) falling edge". | Comment only: the code arms `PWR_WAKEUP_PIN3_HIGH` (PB3 rising edge). Trust the code and this page. |
 | PB3 pull in STANDBY/SHUTDOWN | Before entering STANDBY or SHUTDOWN the firmware applies a PWR pull-down on PB3, while the STANDBY comment says enabling WKUP3 overrides it. | Whether the pull-down stays active is decided by the silicon, not the firmware. Keep the external pull-down or a driven LOW level (see Hardware rules). |
-| SRAM2 retention comment (`Core/Src/main.c`) | The comment "RAM2 retention across fault resets is currently OFF" only applies when the last recorded low power mode is NONE. After SLEEP, STOP or STANDBY, SRAM2 is kept across resets. | Comment only. The retention table above describes the real behaviour. |
 | MAC profile after a wake | `KNS_APP_gui_init()` sends a MAC init with the build profile (`MAC_PRFL`) on every boot, including after a STANDBY wake. | A profile selected with `AT+KMAC` must be re-sent after each STANDBY/SHUTDOWN wake. |
