@@ -4,23 +4,23 @@ This page describes how to flash and debug the firmware on the Argos SMD module,
 
 ## Programming Interface
 
-The Argos SMD module is programmed via **SWD (Serial Wire Debug)** interface using a TC2030-NL pogo-pin connector.
+The Argos SMD module is programmed via its **SWD (Serial Wire Debug)** pads (see SWD Pinout below). The module has no debug connector: each carrier board integrates its own (for example a TC2030-NL pogo-pin footprint on the Wings-SMD).
 
 ### SWD Pinout
 
-| Pin | Function | Description |
-|-----|----------|-------------|
-| SWDIO | Data I/O | Bidirectional data |
-| SWCLK | Clock | Debug clock |
-| GND | Ground | Common ground |
-| VDD | Target voltage | 3.3V sense |
-| NRST | Reset | Optional hardware reset |
+| Signal | MCU pin | Module pad | Description |
+|--------|---------|------------|-------------|
+| SWDIO | PA13 | P26 | Bidirectional data |
+| SWCLK | PA14 | P25 | Debug clock |
+| GND | - | P6, P13-P17, P19-P21, P29 | Common ground |
+| VDD | - | P31, P32 | Target voltage sense (1.8 V to 3.6 V, 3.3 V typical) |
+| NRST | NRST | P35 | Hardware reset (100k pull-up on the module). Needed by `make flash-recover` |
 
 ---
 
 ## VSCode Development Setup
 
-The repository includes a complete `.vscode/` configuration for building, flashing, and debugging.
+> **Note:** the repository does not ship a `.vscode/` folder. The files below are an example setup you create yourself. The supported way to flash is the Makefile targets (`make flash`, `make flash-app`, `make flash-recover`, see below).
 
 ### Prerequisites
 
@@ -143,8 +143,9 @@ exit
 ### Method 4: STM32CubeProgrammer (CLI)
 
 ```bash
-# Erase and program
-STM32_Programmer_CLI -c port=SWD -e all -w build/argos-smd-at-kineis-firmware.bin 0x08000000 -v
+# Program app + bootloader. Do NOT use "-e all": a full erase also wipes
+# FLASH_USER (0x0803B000-0x0803FFFF: ID, ADDR, SECKEY, radio conf, MC).
+STM32_Programmer_CLI -c port=SWD -w build/argos-smd-at-kineis-firmware_full.bin 0x08000000 -v
 
 # Reset and run
 STM32_Programmer_CLI -c port=SWD -hardRst
@@ -205,7 +206,7 @@ The debug configuration includes:
 | Memory viewer | ✅ | View raw memory |
 | Peripheral registers | ✅ | Requires SVD file |
 | Disassembly | ✅ | Right-click → Open Disassembly View |
-| SWO/ITM output | ✅ | Console output via ITM port 0 |
+| SWO/ITM output | No | Firmware logs go to LPUART1, not ITM. PB3 (SWO) is also the LPM wake-up pin: do not enable SWO when testing low power |
 
 ### SWO Output Configuration
 
@@ -228,6 +229,8 @@ The debug configuration includes SWO support for printf-style debugging:
 ```
 
 SWO output appears in the "OUTPUT" panel under "SWO: ITM [port 0]".
+
+> **Warning:** this firmware does not emit ITM traces (logs are on LPUART1). PB3 is shared between SWO and the WKUP3 wake-up input (module pad P23). With SWO enabled the probe drives PB3, which keeps the module out of STANDBY/SHUTDOWN or causes false wakes. Keep `swoConfig.enabled` false for any low-power test.
 
 ### SVD File for Peripheral View
 
@@ -255,8 +258,8 @@ The SVD file is referenced in `launch.json`:
 |-------|-----------|-------|-------|
 | **SEGGER J-Link** | SWD | 4 MHz | Recommended, best compatibility |
 | **J-Link EDU Mini** | SWD | 4 MHz | Low-cost option for development |
-| ST-LINK V2 | SWD | 1.8 MHz | Built into Nucleo boards |
-| ST-LINK V3 | SWD | 24 MHz | High-speed option |
+| ST-LINK V2 | SWD | 1.8 MHz | Should work (standard SWD), not tested by Arribada |
+| ST-LINK V3 | SWD | 24 MHz | Should work (standard SWD), not tested by Arribada |
 
 ### J-Link Connection Test
 
@@ -276,7 +279,8 @@ connect
 
 | Region | Start Address | Size | Content |
 |--------|---------------|------|---------|
-| Application | 0x08000000 | 204 KB | Firmware code, ISR vector, app header |
+| Application | 0x08000000 | 200 KB | Firmware code, ISR vector, app header |
+| Post-mortem log | 0x08032000 | 4 KB | Crash/event log page (UW_DOPPLER `AT+PMLOG`) |
 | DFU Bootloader | 0x08033000 | 32 KB | Bootloader for firmware updates |
 | Flash User Data | 0x0803B000 | 20 KB | Kineis NVM, credentials, radio config (preserved) |
 | **Total** | | **256 KB** | |
@@ -325,9 +329,9 @@ The DFU bootloader allows firmware updates via UART or SPI without a debug probe
 From a running application, send the AT command:
 ```
 AT+BOOT
-+OK
++BOOT=OK
 ```
-The device resets and enters DFU mode (bootloader at 0x08033000).
+The application jumps directly to the bootloader at 0x08033000 (no reset). This requires the bootloader to be present (image flashed with `make flash-full`); without it the command prints `+BOOT=OK` and the application keeps running. The bootloader UART baud rate is set at build time. It follows the application console (9600 for GUI/STDLN/DOPPLER UART builds, 115200 for UW_DOPPLER and SPI builds), except with `BOARD=SMD_STDALONE` where it defaults to 115200 for every application (override with `BL_UART_BAUD=`). Pass `--baudrate 115200` to `dfu_tool.py` for a 115200 bootloader (its default is 9600).
 
 ### DFU via UART
 
@@ -380,7 +384,8 @@ make dfu
 - Verify target is powered (3.3V)
 - Check SWD connections (SWDIO, SWCLK, GND)
 - Reduce SWD speed: change `-speed 4000` to `-speed 1000`
-- Try chip erase first: run "Erase Flash with J-Link" task
+- If the chip sits in STOP2/soft-off, use `make flash-recover` (NRST pulse + attach) or `make reset`
+- If you must erase, use `make erase` (keeps FLASH_USER). A full chip erase also wipes ID, ADDR, SECKEY, radio configuration and MC, which then have to be re-provisioned
 
 **"Target connection not established"**
 - Target may have read protection enabled
@@ -439,9 +444,8 @@ exit
 If the chip has Read-Out Protection enabled:
 
 ```bash
-# With J-Link Commander
-J-Link> unlock Kinetis
-# Or use STM32CubeProgrammer to set RDP=0xAA
+# STM32WL55: regress RDP level 1 -> 0 with STM32CubeProgrammer
+STM32_Programmer_CLI -c port=SWD mode=UR -ob RDP=0xAA
 ```
 
 > **Warning:** Unlocking RDP erases all flash contents!
@@ -480,9 +484,9 @@ J-Link> unlock Kinetis
 
 ## Next Steps
 
-- [AT Commands Reference](4-AT-Commands-Reference) - Test the firmware
-- [Firmware Architecture](5-Firmware-Architecture) - Understand the code
-- [Developer Integration Guide](8-Developer-Integration-Guide) - Modify and extend
+- [[AT Commands Reference|4-‐-AT-Commands-Reference]] - Test the firmware
+- [[Firmware Architecture|5-‐-Firmware-Architecture]] - Understand the code
+- [[Development Guide|6-‐-Development-guide]] - Modify and extend
 
 ## Quick reference — make targets (v3.6.0+)
 
