@@ -66,8 +66,9 @@ docker run --rm -it -v "$PWD:/workspace" -w /workspace argos-fw bash
 make help                      # canonical build command lines
 
 # example: sealed UW_DOPPLER release build (app + bootloader)
+# (no REED_WKUP3_WIRE=1 for potted units, see Building the Project)
 make BOARD=SMD_STDALONE APP=UW_DOPPLER COMM=UART DEBUG=0 \
-     MAC_PRFL=BASIC REED_WKUP3_WIRE=1 -j full
+     MAC_PRFL=BASIC -j full
 
 # unit tests — note: invoke via `bash` (see Troubleshooting)
 cd Tests && bash scripts/run_tests.sh
