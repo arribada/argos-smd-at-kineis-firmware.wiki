@@ -83,7 +83,7 @@ which a Linux container has — unlike Windows git-bash).
 The Makefile `make flash*` targets drive a **SEGGER J-Link on the host**
 (proprietary, not bundled in the image). USB passthrough into a container is
 unreliable on Windows/macOS, so **flash from the host**. On a Linux host with an
-ST-LINK probe you can use the bundled `st-flash` against `build/*.bin` — the
+ST-LINK probe you can use the bundled `st-flash`, e.g. `st-flash write build/argos-smd-at-kineis-firmware_full.bin 0x08000000` (app + bootloader, FLASH_USER untouched). Never run `st-flash erase`: it also wipes ID, ADDR, SECKEY, radio configuration and MC. The
 `--privileged` + `/dev` mount in `devcontainer.json` exposes the USB device.
 
 See [[Programming the Module|3-‐-Programming-the-Module]] for the flashing
