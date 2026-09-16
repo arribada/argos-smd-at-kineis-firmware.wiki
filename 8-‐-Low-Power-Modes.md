@@ -202,5 +202,22 @@ The forced mode is also clipped by the allowed bitmap: `AT+LPM=0x03,0x04` ends i
   the compile-time (`LPM=` flag) default after a SHUTDOWN wake or power-on (it is normally kept after NRST).
   The forced mode is lost after any STANDBY or SHUTDOWN wake. Re-send `AT+LPM`
   after each wake if you depend on either. See "What is retained after wake".
-- **PB3 HIGH blocks deep sleep:** STANDBY/SHUTDOWN (forced or not) are not entered
-  while PB3 is HIGH. Drop PB3 LOW when the host is done.
+- **PB3 HIGH blocks all low power modes:** while PB3 is HIGH and the allowed bitmap
+  includes STANDBY or SHUTDOWN, no low power mode is entered (not even SLEEP or STOP,
+  forced or not). Drop PB3 LOW when the host is done.
+- **Idle delay:** with STANDBY or SHUTDOWN allowed, the firmware waits 50 ms before
+  every low power entry (SLEEP and STOP included).
+
+---
+
+## Known firmware gaps (v2, commit 1fc8e0e)
+
+Differences between the code and its own comments or expected behaviour, found while checking this page. They do not change the host procedure above.
+
+| Area | What the code does | Impact |
+|------|--------------------|--------|
+| TX timeout timer in SLEEP (GUI, STDLN, DOPPLER builds) | `LPM_SystemClockConfig()` clears every `RCC_*SMENR` register and re-enables the TIM16 sleep clock only for `APP=UW_DOPPLER` (`Kineis/Lpm/Src/lpm.c`). The MAC requests SLEEP during a transmission precisely so that TIM16 (TX timeout) keeps counting. | In the other builds the TX timeout timer does not count while the MCU sleeps during a transmission. Normal transmissions end on the radio interrupt; only the timeout safety net is affected. Not observed on hardware. |
+| Wake-up pin comments | The comments of `LPM_configWakeUpPins()` still describe "WKUP2 (PC13, user button) falling edge". | Comment only: the code arms `PWR_WAKEUP_PIN3_HIGH` (PB3 rising edge). Trust the code and this page. |
+| PB3 pull in STANDBY/SHUTDOWN | Before entering STANDBY or SHUTDOWN the firmware applies a PWR pull-down on PB3, while the STANDBY comment says enabling WKUP3 overrides it. | Whether the pull-down stays active is decided by the silicon, not the firmware. Keep the external pull-down or a driven LOW level (see Hardware rules). |
+| SRAM2 retention comment (`Core/Src/main.c`) | The comment "RAM2 retention across fault resets is currently OFF" only applies when the last recorded low power mode is NONE. After SLEEP, STOP or STANDBY, SRAM2 is kept across resets. | Comment only. The retention table above describes the real behaviour. |
+| MAC profile after a wake | `KNS_APP_gui_init()` sends a MAC init with the build profile (`MAC_PRFL`) on every boot, including after a STANDBY wake. | A profile selected with `AT+KMAC` must be re-sent after each STANDBY/SHUTDOWN wake. |
