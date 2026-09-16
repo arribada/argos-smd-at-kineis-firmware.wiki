@@ -97,7 +97,7 @@ The auto-cycle picks `uw_sleep_s` underwater, `surf_sleep_s` at the surface.
 
 Three SHUTDOWN entry points remain in MGR_LPM_UW:
 
-- `enterShutdownReed()` — chip fully off, magnet-only wake. Operator end-of-mission.
+- `enterShutdownReed()`: operator end-of-mission power-off, magnet-only wake. The MCU releases its power latch (PB7); if VDD stays up it parks in STOP2 and a new magnet touch (PB6) restarts it. Only builds with `REED_WKUP3_WIRE=1` use a true SHUTDOWN woken by PB3, which is not recommended on the current power-latch hardware.
 - `enterShutdownAutoWake(s)` — SHUTDOWN with RTC alarm. Best-effort on STDALONE; the boot-loop guard uses this for the 24 h PERMANENT_OFF fallback.
 - `AT+SHUTDOWN[=<wake_s>]` — operator-triggered, persists NVM first.
 
