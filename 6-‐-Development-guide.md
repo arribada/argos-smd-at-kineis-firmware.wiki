@@ -451,17 +451,18 @@ For real-time debugging without UART overhead, configure RTT in your debugger.
 # Full debug build for development
 make DEBUG=1 VERBOSE=1 COMM=UART -j20
 
-# Production GUI build
-make DEBUG=0 VERBOSE=0 COMM=UART MAC_PRFL=BLIND LPM=STANDBY -j20
+# Production GUI build (app + bootloader)
+make DEBUG=0 VERBOSE=0 COMM=UART MAC_PRFL=BASIC -j20 full
 
 # DOPPLER tracker for SMD_OP deployment
 make DEBUG=0 VERBOSE=0 APP=DOPPLER BOARD=SMD_OP LPM=SHUTDOWN -j20
 
-# UW_DOPPLER underwater tracker
-make BOARD=SMD_STDALONE APP=UW_DOPPLER COMM=UART VERBOSE=0 DEBUG=0 MAC_PRFL=BASIC REED_WKUP3_WIRE=1 -j20 full
+# UW_DOPPLER underwater tracker (do not add REED_WKUP3_WIRE=1 for potted units,
+# see Building the Project)
+make BOARD=SMD_STDALONE APP=UW_DOPPLER COMM=UART VERBOSE=0 DEBUG=0 MAC_PRFL=BASIC -j20 full
 
-# Build combined app + bootloader
-make full
+# Build combined app + bootloader: pass the same flags as the app build
+make APP=GUI COMM=UART -j20 full
 ```
 
 ---
