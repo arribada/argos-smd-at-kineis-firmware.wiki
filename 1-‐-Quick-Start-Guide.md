@@ -1,5 +1,7 @@
 This guide describes the minimal steps required to power, connect, configure, and validate the Argos SMD module.
 
+> This guide applies to firmware **v2** (branch [`v2`](https://github.com/arribada/argos-smd-at-kineis-firmware/tree/v2), recommended). Differences with the `main` branch are noted where relevant.
+
 ---
 
 ## 1. Prerequisites
@@ -17,14 +19,15 @@ These parameters are unique per device and must be provided by CLS.
 
 ## 2. Power Supply Requirements
 
-The SMD module requires **two independent power supplies**:
+The SMD module requires **two power supplies**:
 
-| Supply | Voltage Range | Description |
-|--------|---------------|-------------|
-| VDD MCU | 3.3 V | Main supply for the MCU |
-| VDD RF | 1.8 V - 5.5 V | Radio power supply (PA) |
+| Supply | Pads | Voltage | Description |
+|--------|------|---------|-------------|
+| VDD | P31, P32 | 1.8 V to 3.6 V (3.3 V typical) | Main supply for the STM32WL55 MCU |
+| VDD_EXTPA | P7, P8 | **3.3 V nominal** | Power amplifier supply. 3.3 V is required to reach the expected RF output power |
+| VBAT | P30 | 1.55 V to 3.6 V | RTC/backup domain only. Not useful with the default firmware: tie it to VDD |
 
-⚠️ These power domains are decoupled. If your design can provide sufficient voltage from 3.3V, you may use a single power line.
+⚠️ These power domains are decoupled. VDD and VDD_EXTPA can share the same 3.3 V rail if it can deliver the PA transmit current. For a pre-certified design, supply VDD_EXTPA with a TPS63901 buck-boost regulator (see [Hardware](https://github.com/arribada/argos-smd-hw/wiki/Hardware)).
 
 ---
 
@@ -37,9 +40,25 @@ The simplest setup uses an [Adafruit Feather nRF52840](https://www.adafruit.com/
 **Option 2: Direct Integration**
 
 Connect to your host platform:
-- **UART TX:** PA2
-- **UART RX:** PA3
-- **Wake-up pin:** PB3 (must be held HIGH to wake from deep sleep)
+
+**UART (default build, 9600 baud, 8N1)**
+- **UART TX:** PA2 (pad P5)
+- **UART RX:** PA3 (pad P4)
+
+**SPI (build with `COMM=SPI`)**
+- **SCK:** PA1 (pad P3)
+- **MISO:** PB4 (pad P2)
+- **MOSI:** PB5 (pad P22)
+- **NSS:** PA15 (pad P24)
+
+**Wake-up pin:** PB3 (pad P23). Keep it LOW while the module sleeps, drive it HIGH to wake it from STANDBY/SHUTDOWN. See [Wake-up sequence](8-‐-Low-Power-Modes#wake-up-sequence-host-side).
+
+⚠️ **Firmware v2 default build (`LPM=SHUTDOWN`):** deep sleep is allowed by default. When PB3 is LOW (or not connected) and the module is idle, it enters STANDBY about 50 ms later and no longer answers on UART until a rising edge on PB3. If your design does not drive the wake-up pin, either:
+- keep PB3 HIGH (the module then never enters any low power mode), or
+- limit the allowed modes after each power-on or reset with `AT+LPM=0x03` (sent while PB3 is HIGH, the setting is not stored in flash), or
+- build the firmware with `LPM=STOP`.
+
+The `main` branch firmware (default `LPM=SLEEP`) is not affected.
 
 See [Wings-SMD Pinout](https://github.com/arribada/featherwings-argos-smd-hw/wiki/3-%E2%80%90-Details#pinout) for detailed signal mapping.
 
@@ -50,54 +69,56 @@ See [Wings-SMD Pinout](https://github.com/arribada/featherwings-argos-smd-hw/wik
 Once the UART interface is connected (9600 baud, 8N1):
 
 **1. Verify firmware version:**
-```
+````
 AT+FW=?
-```
+````
 Expected response: `+FW=x.x.x`
 
 **2. Test communication:**
-```
+````
 AT+PING=?
-```
+````
 Expected response: `+OK`
 
 ---
 
 ## 5. Module Configuration
 
-Enter the configuration parameters provided by CLS. These are stored in flash (one-time setup):
+Enter the configuration parameters provided by CLS. They are written to flash immediately (one-time setup):
 
-```
+````
 AT+ID=XXXXXX
 AT+ADDR=XXXXXXXX
 AT+SECKEY=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-```
+````
 
 ### Radio Configuration
 
 Configure the radio modulation using the encrypted value from CLS:
 
 **LDK Modulation:**
-```
+````
 AT+RCONF=03921fb104b92859209b18abd009de96
-```
+````
 
 **LDA2 Modulation:**
-```
+````
 AT+RCONF=2c93600d6be3bac0ccfe9047c02c058e
-```
+````
 
 **VLDA4 Modulation:**
-```
+````
 AT+RCONF=efd2412f8570581457f2d982e76d44d7
-```
+````
 
-⚠️ **Important:** After each radio configuration change, reload the MAC profile:
-```
+On the SMD module, `AT+RCONF` writes the radio configuration to flash immediately: no save command is needed.
+
+> `AT+SAVE_RCONF` is accepted for compatibility with KIM modules (where the radio configuration must be saved explicitly), but it has no effect on the SMD module.
+
+⚠️ **Important:** after each radio configuration change, reload the MAC profile so the new configuration is used:
+````
 AT+KMAC=1
-```
-
-Reboot the device to ensure all parameters are correctly stored.
+````
 
 ---
 
@@ -105,12 +126,16 @@ Reboot the device to ensure all parameters are correctly stored.
 
 Read back all parameters:
 
-```
+````
 AT+ID=?
 AT+ADDR=?
 AT+SECKEY=?
 AT+RCONF=?
-```
+````
+
+`AT+RCONF=?` returns the decoded configuration, not the hex value: `+RCONF=<min_freq>,<max_freq>,<rf_level>,<modulation>` (e.g. `+RCONF=401620000,401680000,22,LDA2`).
+
+> Status queries always use the `=?` form. `AT+ID?` (without `=`) is not recognised.
 
 ---
 
@@ -118,10 +143,10 @@ AT+RCONF=?
 
 To send a test transmission:
 
-```
+````
 AT+TX=0011223344
-```
-Warning length depends on the modulation used :
+````
+⚠️ The maximum payload length depends on the modulation in the radio configuration: LDA2 and LDA2L 24 bytes, LDK 16 bytes, VLDA4 3 bytes. Shorter payloads are zero-padded. The module waits for the TCXO warm-up (default 2 s) before replying.
 <img width="1251" height="717" alt="image" src="https://github.com/user-attachments/assets/08bb35e6-159f-4dfe-9cd1-61a2a5c39446" />
 
 
@@ -129,23 +154,29 @@ Warning length depends on the modulation used :
 
 ## 8. Low Power Modes
 
-Configure low-power mode:
+Configure the allowed low-power modes (hexadecimal only, decimal values are rejected):
 
-```
-AT+LPM=X
-```
+````
+AT+LPM=0x<bitmap>
+AT+LPM=0x<bitmap>,0x<forced>
+AT+LPM=?
+````
 
-Available modes:
+The value is a **bitmap of allowed modes**: when idle, the module requests STANDBY and is limited to the deepest mode allowed by the bitmap (SHUTDOWN is only used when forced). The optional second value (firmware v2 only) forces a specific mode, `0x00` clears it.
 
-| Value | Mode | Description |
-|-------|------|-------------|
-| 0x00 | NONE | No low power |
-| 0x01 | SLEEP | Light sleep (~1 mA) |
-| 0x02 | STOP | Stop mode (~2 µA) |
-| 0x04 | STANDBY | Standby mode (~450 nA) |
-| 0x08 | SHUTDOWN | Deep shutdown (~30 nA) |
+| Value | Mode | Measured current (SMD_PA, UART) |
+|-------|------|-------------------|
+| 0x00 | NONE | 5.5 mA |
+| 0x01 | SLEEP | 2.5 mA |
+| 0x02 | STOP | 1.38 mA |
+| 0x04 | STANDBY | ~0.93 µA |
+| 0x08 | SHUTDOWN | ~0.93 µA |
 
-⚠️ **Important:** When using STANDBY or SHUTDOWN modes, the **PB3 pin must be held HIGH** to wake up the module.
+Examples: `AT+LPM=0x03` allows SLEEP and STOP only. `AT+LPM=0x0F,0x04` allows all modes and forces STANDBY.
+
+⚠️ **Important:** STANDBY and SHUTDOWN can only be exited through the wake-up pin **PB3 (pad P23)**, the RTC or a reset, and they restart the firmware (cold boot). No command is needed to wake the module: keep PB3 **LOW** while the module sleeps (never floating) and drive it **HIGH** to wake it. While PB3 is HIGH, the module does not enter STANDBY/SHUTDOWN. PB3 is shared with SWO.
+
+See [Low Power Modes](8-‐-Low-Power-Modes) and the [Wake-up sequence](8-‐-Low-Power-Modes#wake-up-sequence-host-side) for details.
 
 ---
 
@@ -166,6 +197,8 @@ Available modes:
 Each AT command at 9600 baud takes ~12ms to transmit (12 chars x 10 bits / 9600). The response `+OK\r\n` takes ~4ms. A full PING round-trip is ~17ms.
 
 ### SPI Timing
+
+> SPI timing, `DFU_ENTER` and the bootloader require firmware **v2**.
 
 | Phase | Delay | Notes |
 |-------|-------|-------|
@@ -191,7 +224,9 @@ Each AT command at 9600 baud takes ~12ms to transmit (12 chars x 10 bits / 9600)
 
 ## 10. Connect Antenna
 
-Connect a 401 MHz compatible antenna to the u.FL connector before any transmission.
+Connect a 401 MHz compatible antenna before any transmission:
+- **Wings-SMD:** u.FL connector on the board.
+- **Direct integration:** pad P18 (50 Ω). A PI filter (matching network) on the antenna line is recommended, see [Hardware](https://github.com/arribada/argos-smd-hw/wiki/Hardware).
 
 Test communication with:
 - Adalm-PLUTO SDR + EmulSat software (from CLS)
