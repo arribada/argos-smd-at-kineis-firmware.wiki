@@ -111,7 +111,7 @@ Three SHUTDOWN entry points remain in MGR_LPM_UW:
 | AT+SHUTDOWN=0 (no auto-wake) | until magnet | Reed switch |
 | AT+SHUTDOWN=N | N seconds | RTC auto-wake |
 
-**No code path drives the chip into permanent-off without an automatic recovery in ≤ 24 h**, in compliance with the sealed-capsule rule (`CLAUDE.md`).
+**No code path drives the chip into permanent-off without an automatic recovery in ≤ 24 h**, in compliance with the sealed-capsule design rule.
 
 ---
 
@@ -204,7 +204,7 @@ UNDERWATER for `min_surf_s` (default 10 s, `AT+SWSCFG` field 8) — anti wave-sp
 
 ### Rate limiter
 
-`MGR_RATE` enforces **100 TX per 24 h** rolling window. The ring of timestamps lives in `.retentionRamBss` so it survives STOP2 and software resets — only VBAT loss clears it.
+`MGR_RATE` enforces by default **20 TX per rolling 3600 s** window (configurable with `AT+RATECFG=<window_s>,<max_tx>`, window 60 s to 7 days, max 256). The ring of timestamps lives in `.retentionRamBss` so it survives STOP2 and software resets — only VBAT loss clears it.
 
 ### Backoff on errors
 
