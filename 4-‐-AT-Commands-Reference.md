@@ -656,8 +656,8 @@ Gets or sets the DOPPLER transmission configuration.
 **Parameters:**
 | Parameter | Type | Range | Default | Description |
 |-----------|------|-------|---------|-------------|
-| `msg_count` | uint8 | 1-255 | 3 | Messages per sequence |
-| `msg_interval_s` | uint32 | 1-4294967 | 60 | Seconds between messages |
+| `msg_count` | uint8 | 1-255 (BLIND builds: 1-127) | 3 | Messages per sequence |
+| `msg_interval_s` | uint32 | 1-4294967 (BLIND builds: 60-65535) | 60 | Seconds between messages |
 | `seq_interval_s` | uint32 | 1-131072 | 14400 | Seconds between sequences (max 36h for RTC mode) |
 | `tpl_interval_s` | uint32 | 0+ | 0 | TPL5111 timer period (0 = not used) |
 
