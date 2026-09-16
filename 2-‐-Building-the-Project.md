@@ -87,7 +87,7 @@ make bootloader
 
 # Build combined firmware (app + bootloader).
 # Pass the SAME flags as the app build: the bootloader protocol and
-# UART-DFU baud are derived from APP/COMM.
+# UART-DFU baud are derived from APP/COMM (BOARD=SMD_STDALONE defaults to 115200).
 make APP=GUI COMM=UART -j20 full
 
 # Clean bootloader
@@ -220,7 +220,7 @@ make MAC_PRFL=BLIND -j20
 | `NONE` | ~5.5 mA | Full | - | - |
 | `SLEEP` | ~2.5 mA | Full | Any IRQ | resume |
 | `STOP` (STOP2) | ~1.4 mA (radio kept powered) | Full | RTC, EXTI (UART RX; NSS PA15 falling edge in SPI builds) | resume |
-| `STANDBY` | ~1 uA | SRAM2 only | PB3 rising edge (WKUP3, pad P23), RTC, NRST, IWDG | cold boot |
+| `STANDBY` | ~1 uA | SRAM2 only | PB3 rising edge (WKUP3, pad P23), RTC, NRST, IWDG (DOPPLER/UW_DOPPLER only) | cold boot |
 | `SHUTDOWN` | ~1 uA | None | PB3 rising edge (WKUP3, pad P23), RTC, NRST | cold boot |
 
 ```bash
@@ -424,7 +424,7 @@ make doc_clean
 | `region RAM overflowed` | Too much RAM usage | Check stack size, reduce buffers |
 | `No rule to make target` | Missing source file | Check file paths in Makefile |
 | `#error DOPPLER without MCU_DONE requires LPM=SHUTDOWN` | DOPPLER on board without TPL5111 | Add `LPM=SHUTDOWN` to build command |
-| `mgr_led.h: No such file` | UW_DOPPLER on board without LED | UW_DOPPLER requires `BOARD=SMD_STDALONE` |
+| Build or runtime errors with `APP=UW_DOPPLER` | UW_DOPPLER built for another board | UW_DOPPLER is supported on `BOARD=SMD_STDALONE` only (reed switch, LED, SWS hardware) |
 
 ### Build Size Optimization
 
