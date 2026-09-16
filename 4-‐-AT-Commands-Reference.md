@@ -1097,7 +1097,7 @@ Persistent TX counters (retention RAM).
 
 ### AT+PMLOG
 
-Post-mortem flash log (dedicated page at `0x08032000`, survives VBAT loss).
+Post-mortem flash log (dedicated page at `0x08032000`, survives VBAT loss). Reflashing the application (`make flash-app`, `make flash-full`, `make flash-recover`) or `make erase` erases it: dump it first.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
