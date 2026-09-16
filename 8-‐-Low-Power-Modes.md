@@ -216,7 +216,6 @@ Differences between the code and its own comments or expected behaviour, found w
 
 | Area | What the code does | Impact |
 |------|--------------------|--------|
-| TX timeout timer in SLEEP (GUI, STDLN, DOPPLER builds) | `LPM_SystemClockConfig()` clears every `RCC_*SMENR` register and re-enables the TIM16 sleep clock only for `APP=UW_DOPPLER` (`Kineis/Lpm/Src/lpm.c`). The MAC requests SLEEP during a transmission precisely so that TIM16 (TX timeout) keeps counting. | In the other builds the TX timeout timer does not count while the MCU sleeps during a transmission. Normal transmissions end on the radio interrupt; only the timeout safety net is affected. Not observed on hardware. |
 | Wake-up pin comments | The comments of `LPM_configWakeUpPins()` still describe "WKUP2 (PC13, user button) falling edge". | Comment only: the code arms `PWR_WAKEUP_PIN3_HIGH` (PB3 rising edge). Trust the code and this page. |
 | PB3 pull in STANDBY/SHUTDOWN | Before entering STANDBY or SHUTDOWN the firmware applies a PWR pull-down on PB3, while the STANDBY comment says enabling WKUP3 overrides it. | Whether the pull-down stays active is decided by the silicon, not the firmware. Keep the external pull-down or a driven LOW level (see Hardware rules). |
 | SRAM2 retention comment (`Core/Src/main.c`) | The comment "RAM2 retention across fault resets is currently OFF" only applies when the last recorded low power mode is NONE. After SLEEP, STOP or STANDBY, SRAM2 is kept across resets. | Comment only. The retention table above describes the real behaviour. |
