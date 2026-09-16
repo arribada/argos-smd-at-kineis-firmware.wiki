@@ -57,7 +57,8 @@ The firmware supports two communication interfaces with the host, selectable at 
 └─────────┘     └─────────────┘     └─────────────┘
 ```
 
-- **Baud rate:** 9600 bps, 8N1
+- **Peripheral / pins:** LPUART1, PA2 = TX (module pad P5), PA3 = RX (module pad P4)
+- **Baud rate:** 9600 bps 8N1 (GUI, STDLN, DOPPLER); 115200 bps for `APP=UW_DOPPLER`
 - **Protocol:** ASCII AT commands
 - **Build:** `make COMM=UART` (default)
 
@@ -83,10 +84,10 @@ The firmware supports two communication interfaces with the host, selectable at 
 
 | Signal | Pin | Description |
 |--------|-----|-------------|
-| MOSI | PB5 | Master Out Slave In |
-| MISO | PB4 | Master In Slave Out |
-| SCK | PA1 | Serial Clock |
-| NSS | PA15 | Chip Select (active low) |
+| MOSI | PB5 (pad P22) | Master Out Slave In |
+| MISO | PB4 (pad P2) | Master In Slave Out |
+| SCK | PA1 (pad P3) | Serial Clock |
+| NSS | PA15 (pad P24) | Chip Select (active low). In v2 its falling edge also wakes the module from STOP: the first transaction after a STOP wake may be lost, retry it |
 
 **SPI Driver Features:**
 - Non-blocking interrupt-driven transfers
@@ -201,8 +202,7 @@ argos-smd-at-kineis-firmware/
 │   ├── CMSIS/
 │   └── STM32WLxx_HAL_Driver/
 ├── Makefile
-├── STM32WL55XX_FLASH_APP.ld    # App linker script (204KB, with bootloader)
-└── STM32WL55XX_FLASH_CM4.ld    # Standalone linker script (full 236KB)
+└── STM32WL55XX_FLASH_APP.ld    # App linker script (200KB app + 4KB PMLOG, bootloader after it)
 ```
 
 ---
@@ -216,7 +216,7 @@ argos-smd-at-kineis-firmware/
 The AT command parser handles UART communication with the host:
 
 - Receives commands via UART (9600 baud)
-- Parses command syntax (AT+CMD=params or AT+CMD?)
+- Parses command syntax (`AT+CMD=params` action, `AT+CMD=?` status; `AT+CMD?` is rejected with `+ERROR=1203`)
 - Calls appropriate Kineis stack functions
 - Returns responses to host (+OK, +ERROR=code, +CMD=value)
 
@@ -255,7 +255,7 @@ Autonomous underwater/surface tracker:
 
 - Salt Water Switch (SWS) for surface/dive detection with adaptive baselines
 - Exponential TX interval growth upon surface detection: `T(n) = T_initial * (1+growth/100)^n`
-- Reed switch shutdown (hold 10s) with cancellable blink
+- Reed switch gestures: hold 3 s to switch mode, hold 6 s to request shutdown, then confirm with a second magnet touch within 2 s (without it the request expires)
 - NVM config persistence with CRC32 and version migration
 - Deploy mode: UART boot window (5s) then UART de-init
 - Runs continuously (STOP mode between tasks, no SHUTDOWN during operation)
@@ -270,7 +270,7 @@ The firmware includes a DFU bootloader at 0x08033000 for field firmware updates:
 - Auto-detects protocol at boot (3-second timeout)
 - CRC-32 verification before jump to application
 - Application header validation (magic, version, compatibility)
-- Entered via `AT+BOOT` command or DFU flag in TAMP backup register
+- Entered via `AT+BOOT` (UART) or `CMD_DFU_ENTER` 0x3F (SPI): the app writes a DFU flag in non-initialised SRAM (0x2000FFF8) and jumps directly to the bootloader
 
 ---
 
@@ -352,7 +352,7 @@ SPI slave driver:
 
 ### Hardware Configuration
 
-The firmware supports two hardware variants controlled by the `KRD_BOARD` variable:
+The RF path depends on the `BOARD` variable (v2): `SMD_PA`, `SMD_STDALONE` and `SMD_OP` use the external GR5504 PA (diagram "KRD_FW_MP" below), `SMD_NOPA` uses the internal HPA (diagram "KRD_FW_LP"). On the `main` branch the equivalent variable is `KRD_BOARD=KRD_FW_MP|KRD_FW_LP`.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -414,18 +414,19 @@ HAL_GPIO_WritePin(PA_PSU_EN_GPIO_Port, PA_PSU_EN_Pin, GPIO_PIN_SET);
 DELAY_MS(MCU_PA_BOOTDELAY_MS);  // Wait for PA to stabilize
 ```
 
-**Power OFF Sequence**:
+**Power OFF Sequence** (v2, `MCU_MISC_turn_off_pa()`):
 
 ```c
-// 1. Disable PA power
+// 1. Disable PA power: PA_PSU_EN (PC0, pad P9) LOW, push-pull with pull-down
 HAL_GPIO_WritePin(PA_PSU_EN_GPIO_Port, PA_PSU_EN_Pin, GPIO_PIN_RESET);
-HAL_GPIO_WritePin(PA_PSU_SEL_GPIO_Port, PA_PSU_SEL_Pin, GPIO_PIN_RESET);
 
-// 2. Set pins to analog mode (minimal power consumption)
-GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
-HAL_GPIO_Init(PA_PSU_EN_GPIO_Port, &GPIO_InitStruct);
-HAL_GPIO_Init(PA_PSU_SEL_GPIO_Port, &GPIO_InitStruct);
+// 2. PA_PSU_SEL (PC1, pad P10) stays an output driven HIGH (3.3 V selection
+//    on the TPS63901), not LOW and not analog. On SMD_STDALONE PC1 is not
+//    touched (held HIGH by an external resistor). SMD_NOPA: nothing to do
+HAL_GPIO_WritePin(PA_PSU_SEL_GPIO_Port, PA_PSU_SEL_Pin, GPIO_PIN_SET);
 ```
+
+In STANDBY/SHUTDOWN the PWR controller keeps a pull-down on PC0 and a pull-up on PC1.
 
 ### RF Settings by Hardware Variant
 
@@ -539,9 +540,11 @@ The firmware supports multiple low power modes:
 | Mode | CPU | RAM | Peripherals | Wake Sources |
 |------|-----|-----|-------------|---------------|
 | SLEEP | Sleep | Retained | Active | Any interrupt |
-| STOP | Stop | Retained | Stopped | EXTI, RTC |
-| STANDBY | Off | RAM2 only | Off | PB3, RTC |
-| SHUTDOWN | Off | Lost | Off | PB3, RTC |
+| STOP (STOP2) | Stop | Retained | Stopped (radio kept powered) | EXTI (UART RX, SPI NSS in SPI builds), RTC |
+| STANDBY | Off | SRAM2 only | Off, radio de-initialised | PB3 rising edge (WKUP3, pad P23), RTC, NRST, IWDG (DOPPLER/UW_DOPPLER only). Exit = cold boot |
+| SHUTDOWN | Off | Lost | Off, radio de-initialised | PB3 rising edge (WKUP3, pad P23), RTC, NRST. Exit = cold boot |
+
+STANDBY and SHUTDOWN are never entered while PB3 is HIGH. See [[Low Power Modes|8-‐-Low-Power-Modes]] for the host wake-up sequence.
 
 ---
 
@@ -549,8 +552,11 @@ The firmware supports multiple low power modes:
 
 | IRQ | Priority | Handler | Description |
 |-----|----------|---------|-------------|
-| SubGHz_Radio | 0 (highest) | Radio_IRQHandler | RF events |
-| RTC_WKUP | 1 | RTC_WKUP_IRQHandler | Wakeup timer |
-| USART2 | 2 | USART2_IRQHandler | AT commands (UART mode) |
-| SPI1 | 2 | SPI1_IRQHandler | SPI commands (SPI mode) |
-| LPTIM1 | 3 | LPTIM1_IRQHandler | Stack timer |
+| SUBGHZ_Radio | 0 (highest) | SUBGHZ_Radio_IRQHandler | RF events |
+| SPI1 + DMA1 ch1/ch2 | 2 | SPI1_IRQHandler, DMA1_Channel1/2_IRQHandler | SPI commands (SPI mode) |
+| EXTI15_10 | 2 | EXTI15_10_IRQHandler | NSS (PA15) wake from STOP (SPI builds) |
+| EXTI3 or EXTI9_5 | 2 | EXTI3_IRQHandler / EXTI9_5_IRQHandler | Reed switch (UW_DOPPLER, SMD_STDALONE) |
+| RTC_WKUP | 4 | RTC_WKUP_IRQHandler | Wakeup timer |
+| TIM16 | 4 | TIM16_IRQHandler | Kineis TX timeout timer |
+| LPUART1 | 5 | LPUART1_IRQHandler | AT commands / console |
+| LPTIM1 | 5 | LPTIM1_IRQHandler | UW_DOPPLER low power timer |
