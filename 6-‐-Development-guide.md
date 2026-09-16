@@ -75,7 +75,7 @@ In `Kineis/App/Managers/MGR_AT_CMD/Inc/mgr_at_cmd_list_general.h` (or appropriat
 /**
  * @brief Handler for AT+MYCOMMAND command
  * @param pu8_cmdParamString Raw command string
- * @param e_exec_mode ATCMD_STATUS_MODE (?) or ATCMD_ACTION_MODE (=)
+ * @param e_exec_mode ATCMD_STATUS_MODE (=?) or ATCMD_ACTION_MODE (=<params>, or bare AT+CMD)
  * @return true on success, false on error
  */
 bool bMGR_AT_CMD_MYCOMMAND_cmd(uint8_t *pu8_cmdParamString, enum atcmd_type_t e_exec_mode);
@@ -88,7 +88,7 @@ In `Kineis/App/Managers/MGR_AT_CMD/Src/mgr_at_cmd_list_general.c`:
 ```c
 bool bMGR_AT_CMD_MYCOMMAND_cmd(uint8_t *pu8_cmdParamString, enum atcmd_type_t e_exec_mode)
 {
-    // Handle status mode (AT+MYCOMMAND?)
+    // Handle status mode (AT+MYCOMMAND=?)
     if (e_exec_mode == ATCMD_STATUS_MODE) {
         // Return current value
         MCU_AT_CONSOLE_send("+MYCOMMAND=%d\r\n", some_value);
@@ -146,11 +146,11 @@ const struct atcmd_desc_t cas_atcmd_list_array[ATCMD_MAX_COUNT] = {
     { "AT+MYCOMMAND", 12, bMGR_AT_CMD_MYCOMMAND_cmd},  // 12 = strlen("AT+MYCOMMAND")
 };
 
-// Update atcmd_version if this is a significant change
-const char *atcmd_version = "v0.8";
+// Update atcmd_version when adding or removing commands
+const char *atcmd_version = "v1.0.0";
 ```
 
-> **Important:** If your command name is a prefix of another (e.g., `AT+SWS` vs `AT+SWSCFG`), list the **longer** command first in the array to avoid prefix shadowing in the dispatcher.
+> **Note:** the dispatcher selects the **longest** matching command name, so table order does not matter for prefixes (e.g. `AT+SWS` vs `AT+SWSCFG`). Keeping longer names first is still a readable convention.
 
 ---
 
@@ -166,7 +166,7 @@ In `Kineis/App/Managers/MGR_SPI_CMD/Inc/mgr_spi_cmd_list.h`:
 typedef enum {
     CMD_NONE = 0,
     // ... existing commands ...
-    CMD_MYCOMMAND = 0x20,  // Choose unique ID
+    CMD_MYCOMMAND = 0x41,  // Next free ID after CMD_READ_TX_HDLR (0x40); 0x30-0x3F reserved for DFU. Raise SPICMD_MAX_COUNT to 0x42
     SPICMD_MAX_COUNT
 } CmdValue;
 ```
@@ -327,7 +327,7 @@ In `Kineis/Extdep/Mcu/Inc/mcu_misc.h`:
 
 ```c
 // Increase boot delay if PA needs more stabilization time
-#define MCU_PA_BOOTDELAY_MS  100  // Default is typically 50ms
+#define MCU_PA_BOOTDELAY_MS  250  // Current default (v2); a further 200 ms TCXO stabilisation delay follows
 ```
 
 ### Adding PA Diagnostics
@@ -336,7 +336,7 @@ In `Kineis/Extdep/Mcu/Inc/mcu_misc.h`:
 // In mcu_misc.c
 bool MCU_MISC_is_pa_enabled(void)
 {
-#ifdef KRD_FW_MP
+#if BSP_HAS_EXTERNAL_PA
     return (HAL_GPIO_ReadPin(PA_PSU_EN_GPIO_Port, PA_PSU_EN_Pin) == GPIO_PIN_SET);
 #else
     return false;  // No external PA on LP variant
@@ -443,7 +443,7 @@ For real-time debugging without UART overhead, configure RTT in your debugger.
 | `APP` | GUI, STDLN, UW_DOPPLER, DOPPLER | GUI | Application mode |
 | `BOARD` | SMD_PA, SMD_NOPA, SMD_STDALONE, SMD_OP | SMD_PA | Hardware board variant |
 | `MAC_PRFL` | BASIC, BLIND | BASIC | MAC profile |
-| `LPM` | NONE, SLEEP, STOP, STANDBY, SHUTDOWN | NONE | Low power mode |
+| `LPM` | NONE, SLEEP, STOP, STANDBY, SHUTDOWN | SHUTDOWN | Deepest low power mode compiled in (boot default of the allowed bitmap) |
 
 ### Example Build Commands
 
@@ -458,7 +458,7 @@ make DEBUG=0 VERBOSE=0 COMM=UART MAC_PRFL=BLIND LPM=STANDBY -j20
 make DEBUG=0 VERBOSE=0 APP=DOPPLER BOARD=SMD_OP LPM=SHUTDOWN -j20
 
 # UW_DOPPLER underwater tracker
-make DEBUG=0 VERBOSE=0 APP=UW_DOPPLER BOARD=SMD_STDALONE MAC_PRFL=BLIND LPM=STOP -j20
+make BOARD=SMD_STDALONE APP=UW_DOPPLER COMM=UART VERBOSE=0 DEBUG=0 MAC_PRFL=BASIC REED_WKUP3_WIRE=1 -j20 full
 
 # Build combined app + bootloader
 make full
@@ -473,17 +473,17 @@ make full
 Use a serial terminal (Tera Term, PuTTY) at 9600 baud:
 
 ```
-AT+PING?
+AT+PING=?
 +OK
 
-AT+VERSION?
-+VERSION=v0.7,AT+VERSION,AT+PING,...,AT+MYCOMMAND
+AT+VERSION=?
++VERSION=v1.0.0
 +OK
 
 AT+MYCOMMAND=42
 +OK
 
-AT+MYCOMMAND?
+AT+MYCOMMAND=?
 +MYCOMMAND=42
 +OK
 ```
