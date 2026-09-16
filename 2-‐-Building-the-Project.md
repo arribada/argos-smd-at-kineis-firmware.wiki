@@ -85,8 +85,10 @@ make DEBUG=0 VERBOSE=0 COMM=SPI -j20
 # Build bootloader only
 make bootloader
 
-# Build combined firmware (app + bootloader)
-make full
+# Build combined firmware (app + bootloader).
+# Pass the SAME flags as the app build: the bootloader protocol and
+# UART-DFU baud are derived from APP/COMM.
+make APP=GUI COMM=UART -j20 full
 
 # Clean bootloader
 make bootloader-clean
@@ -178,7 +180,7 @@ make BOARD=SMD_OP -j20
 
 | Variable | Values | Default | Description |
 |----------|--------|---------|-------------|
-| `COMM` | `UART`, `SPI` | `UART` | Host communication interface |
+| `COMM` | `UART`, `SPI` | `UART` | Host communication interface. UART builds: AT commands on LPUART1 (PA2 TX pad P5, PA3 RX pad P4) at 9600 8N1 (115200 for `APP=UW_DOPPLER`). SPI builds: SPI1 slave, LPUART1 becomes a 115200 log console. `COMM=SPI` is rejected for DOPPLER and UW_DOPPLER. |
 
 ```bash
 # Build with UART interface (default)
@@ -211,18 +213,21 @@ make MAC_PRFL=BLIND -j20
 
 | Variable | Values | Default | Description |
 |----------|--------|---------|-------------|
-| `LPM` | `NONE`, `SLEEP`, `STOP`, `STANDBY`, `SHUTDOWN` | `NONE` | Deepest LPM supported |
+| `LPM` | `NONE`, `SLEEP`, `STOP`, `STANDBY`, `SHUTDOWN` | `SHUTDOWN` (v2), `SLEEP` (main) | Deepest LPM compiled in. Sets the boot default of the allowed bitmap (SHUTDOWN build: `0x0F`). The host can restrict it at runtime with `AT+LPM`. |
 
-| Mode | Current | RAM Retention | Wake Sources |
-|------|---------|---------------|--------------|
-| `NONE` | ~5mA | Full | - |
-| `SLEEP` | ~1mA | Full | Any IRQ |
-| `STOP` | ~10uA | Full | RTC, GPIO |
-| `STANDBY` | ~1uA | SRAM2 only | RTC, WKUP pin (PB3) |
-| `SHUTDOWN` | ~100nA | None | WKUP pin, RTC wakeup timer |
+| Mode | Measured current (SMD_PA, see [[Low Power Modes|8-‐-Low-Power-Modes]]) | RAM retention | Wake sources | Exit |
+|------|---------|---------------|--------------|------|
+| `NONE` | ~5.5 mA | Full | - | - |
+| `SLEEP` | ~2.5 mA | Full | Any IRQ | resume |
+| `STOP` (STOP2) | ~1.4 mA (radio kept powered) | Full | RTC, EXTI (UART RX; NSS PA15 falling edge in SPI builds) | resume |
+| `STANDBY` | ~1 uA | SRAM2 only | PB3 rising edge (WKUP3, pad P23), RTC, NRST, IWDG | cold boot |
+| `SHUTDOWN` | ~1 uA | None | PB3 rising edge (WKUP3, pad P23), RTC, NRST | cold boot |
 
 ```bash
-# Build with no low power (default)
+# Default build: all modes compiled in (LPM=SHUTDOWN)
+make -j20
+
+# Build with low power disabled
 make LPM=NONE -j20
 
 # Build with Stop mode support
@@ -239,13 +244,13 @@ make APP=DOPPLER BOARD=SMD_OP LPM=SHUTDOWN -j20
 ### GUI - Production Release (UART)
 
 ```bash
-make clean && make DEBUG=0 VERBOSE=0 APP=GUI COMM=UART MAC_PRFL=BLIND LPM=STANDBY -j20
+make clean && make DEBUG=0 VERBOSE=0 APP=GUI COMM=UART MAC_PRFL=BASIC -j20 full
 ```
 
 ### GUI - Production Release (SPI)
 
 ```bash
-make clean && make DEBUG=0 VERBOSE=0 APP=GUI COMM=SPI MAC_PRFL=BLIND LPM=STANDBY -j20
+make clean && make DEBUG=0 VERBOSE=0 APP=GUI COMM=SPI MAC_PRFL=BASIC -j20 full
 ```
 
 ### DOPPLER Tracker - SMD_OP Deployment
@@ -263,14 +268,14 @@ make clean && make DEBUG=0 VERBOSE=0 APP=DOPPLER BOARD=SMD_STDALONE MAC_PRFL=BAS
 ### UW_DOPPLER Underwater Tracker
 
 ```bash
-make clean && make DEBUG=0 VERBOSE=0 APP=UW_DOPPLER BOARD=SMD_STDALONE MAC_PRFL=BLIND LPM=STOP -j20
+make clean && make BOARD=SMD_STDALONE APP=UW_DOPPLER COMM=UART VERBOSE=0 DEBUG=0 MAC_PRFL=BASIC REED_WKUP3_WIRE=1 -j20 full
 ```
 
 ### Combined Firmware (App + Bootloader)
 
 ```bash
 # Build app + bootloader in one step
-make clean && make DEBUG=0 VERBOSE=0 APP=GUI -j20 && make full
+make clean && make DEBUG=0 VERBOSE=0 APP=GUI COMM=UART -j20 full
 ```
 
 ### Development Debug
@@ -346,8 +351,7 @@ After successful build, files are generated in `build/`:
 
 | Script | Description |
 |--------|-------------|
-| `STM32WL55XX_FLASH_APP.ld` | Application with bootloader (204KB app) - **Default** |
-| `STM32WL55XX_FLASH_CM4.ld` | Standalone app without bootloader (full 236KB) - No DFU support |
+| `STM32WL55XX_FLASH_APP.ld` | Application linked in front of the DFU bootloader (200 KB app + 4 KB post-mortem log page). Only linker script in v2. |
 
 ### Flash Memory Layout (with bootloader)
 
@@ -436,11 +440,11 @@ arm-none-eabi-size build/argos-smd-at-kineis-firmware.elf
 
 ### Verbose Build Output
 
-To see full compiler commands:
+Full compiler command lines are always printed (the compile rules are not silenced). Build without `-j` to keep them in order:
 
-```bash
-make V=1 -j20
-```
+````bash
+make
+````
 
 ---
 
