@@ -8,7 +8,7 @@ How the **BLIND MAC profile** works, how TX success/progress is reported to the 
 
 ## MAC profiles: BASIC vs BLIND
 
-Selected at build time with `MAC_PRFL=BASIC|BLIND` (GUI can also switch at runtime with `AT+KMAC`).
+Selected at build time with `MAC_PRFL=BASIC|BLIND`. GUI builds can also switch at runtime with `AT+KMAC=<id>[,<ctx>]`, where `<ctx>` is the same 7-byte BLIND config as over SPI, as 14 hex characters (e.g. `AT+KMAC=2,04013C00000000` = `retx_nb` 4, 1 message, 60 s). UW_DOPPLER builds refuse `AT+KMAC=2` with `+ERROR=1001`.
 
 | | BASIC | BLIND |
 |---|---|---|
@@ -34,7 +34,7 @@ TX result line (see [[AT Commands Reference|4-‐-AT-Commands-Reference]] → `A
 ```
 
 - `<status>`: `0` = success, non-zero = error (e.g. timeout / RF error).
-- `<data>`: transmitted payload echoed as hex.
+- `<data>`: transmitted payload echoed as hex, including the zero padding added to reach the modulation frame size (e.g. LDA2: multiple of 4 bytes).
 - `<hdlr>`: signed 16-bit **frame handler** (decimal), **appended at the END**. `-1` if none.
 - Accept reply is `+OK` — there is **no** `+HDLR=` line.
 
