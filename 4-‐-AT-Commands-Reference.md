@@ -4,7 +4,11 @@ This page provides a complete reference for all AT commands supported by the Kin
 
 The firmware implements an AT command interface (version **v1.0.0**) for communication over UART or SPI. (v1.0.0 adds the TX frame handler appended to `+TX` responses and, over SPI, `CMD_READ_TX_HDLR` 0x40 + BLIND profile config via `WRITE_KMAC` — all backward-compatible.)
 
-**Baud rate:** `APP=UW_DOPPLER` uses **115200** baud (8N1, HSI clock - survives STOP2 cycling). Other apps (GUI, STDLN, DOPPLER) use 9600 baud (LSE clock).
+**Firmware version:** this page documents the **v2** firmware. On the `main` branch (AT version v0.6) only VERSION, PING, FW, ADDR, ID, SECKEY, SN, RCONF, SAVE_RCONF, LPM (single argument), MC, TCXO_WU, TX, RX, CW, UDATE and KMAC exist; AT+RCONFRAW, AT+BOOT, AT+KCFG, AT+KEVT, AT+DL, AT+GNSS, AT+PREPASS_EN, the 2-argument `AT+LPM` and all DOPPLER/UW_DOPPLER commands are v2 only.
+
+**Interface:** LPUART1, PA2 = TX (module pad P5), PA3 = RX (module pad P4), 8N1. **Baud rate:** 9600 for GUI, STDLN and DOPPLER UART builds; 115200 for `APP=UW_DOPPLER` (HSI clock, survives STOP2 cycling) and for `COMM=SPI` builds (LPUART1 is then a log console).
+
+**Query syntax:** status queries are always `AT+CMD=?`. The form `AT+CMD?` is not recognised and returns `+ERROR=1203`.
 
 The available commands depend on the application mode (`APP`):
 - **General commands** are available in all modes (GUI, STDLN, DOPPLER, UW_DOPPLER)
@@ -35,11 +39,11 @@ Tests communication with the module.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+PING?` | `+OK` |
+| Status | `AT+PING=?` | `+OK` |
 
 **Example:**
 ```
-AT+PING?
+AT+PING=?
 +OK
 ```
 
@@ -56,7 +60,7 @@ Returns the AT command interface version.
 **Example:**
 ```
 AT+VERSION=?
-+VERSION=v0.7
++VERSION=v1.0.0
 +OK
 ```
 
@@ -68,12 +72,12 @@ Returns the firmware version (git commit ID).
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+FW?` | `+FW=<commit_id>` |
+| Status | `AT+FW=?` | `+FW=<commit_id>[*]_<build flags>,<lib versions>,<build date>` |
 
 **Example:**
 ```
-AT+FW?
-+FW=d725755
+AT+FW=?
++FW=1fc8e0e_Shtdwn_gui_basic_Pa_Uart,libkineis_...,libknsrf_wl_...,Sep 16 2026_10:00:00
 +OK
 ```
 
@@ -85,17 +89,17 @@ Gets or sets the device ID (decimal format).
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+ID?` | `+ID=<decimal_id>` |
+| Status | `AT+ID=?` | `+ID=<decimal_id>` |
 | Action | `AT+ID=<decimal_id>` | `+OK` or `+ERROR=<code>` |
 
 **Parameters:**
-- `decimal_id`: Device ID as decimal number (max 7 digits, up to 28-bit value)
+- `decimal_id`: Device ID as decimal number, 1 to 7 digits (max 9999999). Written to flash immediately.
 
 **Note:** The ID is stored in little-endian format in memory.
 
 **Example:**
 ```
-AT+ID?
+AT+ID=?
 +ID=1234567
 +OK
 
@@ -111,7 +115,7 @@ Gets or sets the device address (4 bytes hexadecimal).
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+ADDR?` | `+ADDR=<8_hex_chars>` |
+| Status | `AT+ADDR=?` | `+ADDR=<8_hex_chars>` (lowercase) |
 | Action | `AT+ADDR=<7-8_hex_chars>` | `+OK` or `+ERROR=<code>` |
 
 **Parameters:**
@@ -119,7 +123,7 @@ Gets or sets the device address (4 bytes hexadecimal).
 
 **Example:**
 ```
-AT+ADDR?
+AT+ADDR=?
 +ADDR=01234567
 +OK
 
@@ -135,7 +139,7 @@ Gets or sets the device security key (AES-128, 16 bytes).
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+SECKEY?` | `+SECKEY=<32_hex_chars>` |
+| Status | `AT+SECKEY=?` | `+SECKEY=<32_hex_chars>` (lowercase) |
 | Action | `AT+SECKEY=<32_hex_chars>` | `+OK` or `+ERROR=<code>` |
 
 **Parameters:**
@@ -143,7 +147,7 @@ Gets or sets the device security key (AES-128, 16 bytes).
 
 **Example:**
 ```
-AT+SECKEY?
+AT+SECKEY=?
 +SECKEY=00112233445566778899aabbccddeeff
 +OK
 
@@ -159,11 +163,11 @@ Returns the device serial number (read-only).
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+SN?` | `+SN=<serial_number>` |
+| Status | `AT+SN=?` | `+SN=<serial_number>` |
 
 **Example:**
 ```
-AT+SN?
+AT+SN=?
 +SN=KIM2345678
 +OK
 ```
@@ -176,15 +180,15 @@ Gets or sets the Message Counter value.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+MC?` | `+MC=<value>` |
+| Status | `AT+MC=?` | `+MC=<value>` |
 | Action | `AT+MC=<value>` | `+OK` or `+ERROR=<code>` |
 
 **Parameters:**
-- `value`: Message counter value (16-bit unsigned integer)
+- `value`: Message counter, 0 to 511 (9-bit protocol field). Larger values (up to 65535) are folded modulo 512. Stored in flash.
 
 **Example:**
 ```
-AT+MC?
+AT+MC=?
 +MC=42
 +OK
 
@@ -200,7 +204,7 @@ Gets or sets the TCXO warmup time in milliseconds.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+TCXO_WU?` | `+TCXO=<ms>` |
+| Status | `AT+TCXO_WU=?` | `+TCXO=<ms>` (default 2000, not saved in flash) |
 | Action | `AT+TCXO_WU=<ms>` | `+OK` or `+ERROR=<code>` |
 
 **Parameters:**
@@ -208,8 +212,8 @@ Gets or sets the TCXO warmup time in milliseconds.
 
 **Example:**
 ```
-AT+TCXO_WU?
-+TCXO=100
+AT+TCXO_WU=?
++TCXO=2000
 +OK
 
 AT+TCXO_WU=150
@@ -226,8 +230,8 @@ Gets or sets the radio configuration.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+RCONF?` | `+RCONF=<min_freq>,<max_freq>,<rf_level>,<modulation>` |
-| Action | `AT+RCONF=<16_bytes_hex>` | `+OK` or `+ERROR=<code>` |
+| Status | `AT+RCONF=?` | `+RCONF=<min_freq>,<max_freq>,<rf_level>,<modulation>` then `+OK` (or `+ERROR=1001` if the RF level is not compatible with the board PA) |
+| Action | `AT+RCONF=<32_hex_chars>` | `+OK` or `+ERROR=<code>`. Written to flash immediately. Send `AT+KMAC=1` (or your profile) afterwards to reload the MAC with the new configuration. |
 
 **Status Response Parameters:**
 - `min_freq`: Minimum frequency in Hz
@@ -240,7 +244,7 @@ Gets or sets the radio configuration.
 
 **Example:**
 ```
-AT+RCONF?
+AT+RCONF=?
 +RCONF=401620000,401680000,22,LDA2
 +OK
 ```
@@ -249,7 +253,7 @@ AT+RCONF?
 
 ### AT+SAVE_RCONF
 
-Saves the current radio configuration to non-volatile memory.
+Kept for compatibility with KIM modules, where a separate save step is required. On the SMD module this command does nothing and always returns `+OK`: `AT+RCONF=<hex>` already writes the radio configuration to flash.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
@@ -271,7 +275,7 @@ STANDBY vs SHUTDOWN difference.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+LPM?` | `+LPM=0x<bitmap>` or `+LPM=0x<bitmap>,0x<forced>` |
+| Status | `AT+LPM=?` | `+LPM=0x<bitmap>` or `+LPM=0x<bitmap>,0x<forced>` (hex without leading zero, e.g. `+LPM=0xF,0x4`) |
 | Action (set bitmap) | `AT+LPM=0x<bitmap>` | `+OK` or `+ERROR=<code>` |
 | Action (force mode) | `AT+LPM=0x<bitmap>,0x<forced>` | `+OK` or `+ERROR=<code>` |
 
@@ -290,11 +294,15 @@ STANDBY vs SHUTDOWN difference.
 
 **Example:**
 ```
-AT+LPM?
-+LPM=0x0F
+AT+LPM=?
++LPM=0xF
 +OK
 
-AT+LPM=0x0F,0x04     ← force STANDBY
+AT+LPM=0x0F,0x04     ← force STANDBY (v2 only)
++OK
+
+AT+LPM=?
++LPM=0xF,0x4
 +OK
 ```
 
@@ -311,7 +319,8 @@ Transmits user data to the Argos satellite network.
 | Action | `AT+TX=<hex_data>[,0x<attr>]` | `+OK` then `+TX=<status>,<data>,<hdlr>` |
 
 **Parameters:**
-- `hex_data`: User payload in hexadecimal (max 24 bytes for LDA2/VLD protocols, up to 632 bytes for HDA4)
+- `hex_data`: User payload in hexadecimal. The maximum depends on the modulation in the radio configuration: LDA2 and LDA2L 24 bytes, LDK 16 bytes, VLDA4 3 bytes (HDA4 builds: longer frames). Shorter payloads are zero-padded to the next valid size (LDA2: 4, 8, 12, 16, 20 or 24 bytes) and the `+TX=` result echoes the padded data. Too long returns `+ERROR=1100`.
+- Timing: the module waits for the TCXO warm-up (`AT+TCXO_WU`, default 2000 ms) before replying `+OK`.
 - `attr` (optional): Service flag attribute (default 0x00)
 
 **Asynchronous Responses:**
@@ -372,8 +381,8 @@ Gets or sets the MAC profile configuration.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Status | `AT+KMAC?` | `+KMAC=<profile_id>,<config_hex>` |
-| Action | `AT+KMAC=<profile_id>[,<config_hex>]` | `+OK` or `+ERROR=<code>` |
+| Status | `AT+KMAC=?` | `+KMAC=<profile_id>,<14_hex_chars>` (no `+OK` line follows). UW_DOPPLER: fixed `+KMAC=1,0000000000` then `+OK` |
+| Action | `AT+KMAC=<profile_id>[,<config_hex>]` | `+OK` (sent when the MAC has accepted the profile) or `+ERROR=<code>` |
 
 **Profile IDs:**
 | ID | Profile | Description |
@@ -382,16 +391,23 @@ Gets or sets the MAC profile configuration.
 | 1 | BASIC | Immediate transmission |
 | 2 | BLIND | Scheduled transmission with retransmissions |
 
-**Config (for BLIND profile):**
-- 6 bytes hexadecimal configuration data
+**Config (for BLIND profile):** 7 bytes (14 hex characters), packed little-endian:
+
+| Byte(s) | Field | Type |
+|---------|-------|------|
+| 0 | `retx_nb` (at least 1) | int8 |
+| 1 | `nb_parrallel_msg` (default 1, do not exceed 4) | uint8 |
+| 2-5 | `retx_period_s` (seconds, 60 to 65535, little-endian) | uint32 |
+| 6 | `per_offset` | int8 |
+
+A legacy 12-character context is accepted (`per_offset` = 0). UW_DOPPLER builds accept only profile 0 or 1.
 
 **Example:**
 ```
-AT+KMAC?
-+KMAC=1,000000000000
-+OK
+AT+KMAC=?
++KMAC=1,00000000000000
 
-AT+KMAC=2,0A14001E0000
+AT+KMAC=2,04013C00000000     ← BLIND, retx_nb 4, 1 message, 60 s period
 +OK
 ```
 
@@ -468,6 +484,7 @@ AT+CW=0,0,0
 | 4 | KNS_STATUS_TIMEOUT | Timeout reached |
 | 5 | KNS_STATUS_BAD_LEN | Data frame length error |
 | 6 | KNS_STATUS_BAD_SETTING | Wrong settings |
+| 7 | KNS_STATUS_ABORT | Operation aborted (e.g. FIFO flush) |
 | 100 | KNS_STATUS_RF_ERR | RF transceiver error |
 | 150 | KNS_STATUS_DL_FRM_ERR | Downlink frame error |
 | 200 | KNS_STATUS_INTERNAL_1_ERR | Internal error #1 |
@@ -492,6 +509,7 @@ AT+CW=0,0,0
 |------|------|-------------|
 | 1000 | ERROR_UNKNOWN | Unknown error |
 | 1001 | ERROR_INCOMPATIBLE_VALUE | Incompatible parameter value |
+| 1002 | ERROR_FEATURE_NOT_AVAILABLE | Feature not available in this build/board (AT+DL, AT+GNSS, AT+KCFG write, SHUTDOWN on a build without `LPM=SHUTDOWN`) |
 | 1100 | ERROR_INVALID_USER_DATA_LENGTH | User data length invalid |
 | 1101 | ERROR_DATA_QUEUE_FULL | Data queue is full |
 | 1102 | ERROR_DATA_QUEUE_EMPTY | Data queue is empty |
@@ -526,7 +544,7 @@ AT+CW=0,0,0
 | AT+CW | No | Yes | Continuous/modulated wave |
 | AT+UDATE | No | Yes | Set date/time |
 | AT+KMAC | Yes | Yes | Get/Set MAC profile |
-| AT+KCFG | Yes | Yes | v11.1.0: MAC L1 timer bitmap (suspend/resume) |
+| AT+KCFG | Yes | No | v11.1.0: read MAC config bitmap (write refused with `+ERROR=1002`) |
 | AT+KEVT | Yes | No | v11.1.0: dump pending MAC events |
 | AT+DL | No | Yes | v11.1.0: Argos downlink RX (FEATURE_NOT_AVAILABLE on boards without RX HW) |
 | AT+GNSS | Yes | No | v11.1.0: GNSS position (FEATURE_NOT_AVAILABLE without GNSS HW) |
@@ -560,7 +578,7 @@ AT+CW=0,0,0
 | AT+LOG | Yes | Yes | Dump / clear event log (SRAM2) |
 | AT+LED | Yes | Yes | LED mode |
 | AT+BATCFG | Yes | Yes | Min TX battery voltage |
-| AT+RATECFG | Yes | Yes | Rate limiter window/max (default 100 TX/24h) |
+| AT+RATECFG | Yes | Yes | Rate limiter window/max (default 20 TX per 3600 s) |
 | AT+RATE | Yes | No | Rate limiter live state (blocked, retry_in) |
 | AT+RATECLEAR | No | Yes | Wipe the rate limiter ring |
 | AT+STATUS | Yes | No | 15-field runtime snapshot |
@@ -589,16 +607,16 @@ AT+CW=0,0,0
 
 ### AT+BOOT
 
-Enters DFU bootloader mode for firmware updates. The device resets and starts the bootloader at 0x08033000.
+Enters DFU bootloader mode for firmware updates. The application jumps directly (no reset) to the bootloader at 0x08033000. The bootloader must have been flashed (full image); otherwise the application keeps running.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
-| Action | `AT+BOOT` | `+OK` (then device resets to bootloader) |
+| Action | `AT+BOOT` (also `AT+BOOT=` or `AT+BOOT=?`) | `+BOOT=OK`, then the bootloader takes over the UART (baud rate: see [[Programming the Module|3-‐-Programming-the-Module]]) |
 
 **Example:**
 ```
 AT+BOOT
-+OK
++BOOT=OK
 ```
 
 After this command, the device enters DFU mode. Use the DFU tool or AT+DFU commands to update firmware.
@@ -711,7 +729,7 @@ Saves current DOPPLER configuration to NVM flash with CRC32 integrity.
 
 ### AT+LOG (DOPPLER)
 
-Dumps or clears the event log (stored in SRAM2, survives warm resets).
+Dumps or clears the event log (stored in SRAM2). It survives watchdog/software resets and STOP/STANDBY wake-ups while low power modes are in use. It is cleared by a power cycle, a SHUTDOWN wake-up, or a reset while low power is disabled (`AT+LPM=0x00`).
 
 | Mode | Syntax | Response |
 |------|--------|----------|
@@ -867,7 +885,7 @@ LPMTHR, PAYCFG…) to flash with CRC32. Config is **also auto-saved on power-off
 
 ### AT+LOG
 
-Event log (SRAM2 ring, survives warm resets, lost on VBAT cut).
+Event log (SRAM2 ring). Survives watchdog/software resets while low power modes are in use, lost on power cycle or SHUTDOWN wake-up.
 
 | Mode | Syntax | Response |
 |------|--------|----------|
@@ -914,8 +932,8 @@ surface event (last-resort battery protection).
 | `AT+RATE=?` | status | `+RATE=<count>,<max_tx>,<window_s>,<blocked>,<retry_in_s>` |
 | `AT+RATECLEAR` (with `=`: `AT+RATECLEAR=1`) | action | wipes the ring, `+OK` |
 
-Default **100 TX / 86400 s**. With 3-TX sequences that is ~33 surfacings per day —
-size it against the expected animal behaviour. When TXs mysteriously stop, check
+Default **20 TX / 3600 s** (rolling hour). With 3-TX sequences that is about 6 surfacings per hour.
+Size it against the expected animal behaviour (window 60 s to 7 days, max 256 TX; out-of-range values are clamped). When TXs mysteriously stop, check
 `AT+RATE=?` first (`blocked=1` + `Rate limit hit` in the logs).
 
 ---
@@ -1142,7 +1160,7 @@ Not all parameters survive a power cycle. The table below shows where each param
 | Device ID | `AT+ID` | Flash user data | One-time setup, provided by CLS |
 | Device Address | `AT+ADDR` | Flash user data | One-time setup, provided by CLS |
 | Security Key | `AT+SECKEY` | Flash user data | One-time setup, provided by CLS |
-| Radio Config | `AT+RCONF` + `AT+SAVE_RCONF` | Flash user data | Must call `SAVE_RCONF` to persist |
+| Radio Config | `AT+RCONF` | Flash user data | Written immediately. `AT+SAVE_RCONF` is a no-op on SMD (kept for KIM compatibility). Send `AT+KMAC` after a change |
 | Message Counter | `AT+MC` | Flash user data | Auto-incremented by stack after each TX |
 | DOPPLER config | `AT+DPLCFG` + `AT+SAVE` | Flash NVM (CRC32) | msg_count, intervals, etc. |
 | UW_DOPPLER config | `AT+TXCFG`/`AT+SWSCFG` + `AT+SAVE` | Flash NVM (CRC32) | TX scheduling, SWS config |
@@ -1155,9 +1173,10 @@ Not all parameters survive a power cycle. The table below shows where each param
 | Parameter | Command | Default | Notes |
 |-----------|---------|---------|-------|
 | **TCXO warmup** | `AT+TCXO_WU` / SPI `WRITE_TCXO_WU` | **2000ms** | Must re-send after each boot to change |
-| **LPM bitmap** | `AT+LPM` / SPI `WRITE_LPM` | Compile-time (`LPM=` flag) | Must re-send after each boot to change |
+| **LPM allowed bitmap** | `AT+LPM` / SPI `WRITE_LPM` | Compile-time (`LPM=` flag, `0x0F` for the default SHUTDOWN build) | Kept across STANDBY wake (SRAM2), normally kept after NRST. Back to default after SHUTDOWN wake or power-on |
+| **LPM forced mode** (v2) | `AT+LPM=0x<bitmap>,0x<forced>` / SPI `WRITE_LPM` 2 bytes | None | Lost after any STANDBY or SHUTDOWN wake: re-send after each wake if you rely on it |
 | **MAC profile** | `AT+KMAC` | Compile-time (`MAC_PRFL=` flag) | Auto-loaded at boot from compile default |
-| Event log | `AT+LOG` | Empty | In SRAM2, survives warm resets but lost on power cycle |
+| Event log | `AT+LOG` | Empty | In SRAM2: survives warm resets and STOP/STANDBY wake-ups while low power is in use, lost on power cycle or SHUTDOWN wake-up |
 | SWS baselines | auto | From NVM or defaults | In SRAM2 retention, survives warm resets |
 
 ### Implications for Host Integration
@@ -1168,18 +1187,18 @@ AT+ID=<id>
 AT+ADDR=<addr>
 AT+SECKEY=<key>
 AT+RCONF=<rconf>
-AT+SAVE_RCONF
+AT+KMAC=1
 ```
-These persist forever. No need to re-send after power cycle.
+These persist in flash. No need to re-send after power cycle. `AT+SAVE_RCONF` is not needed on the SMD module (harmless, returns `+OK`).
 
 **Every boot** (if non-default values needed):
 ```
 AT+TCXO_WU=100       ← only if you want faster than 2000ms default
-AT+LPM=0x02          ← only if you want STOP as deepest mode instead of compile default
+AT+LPM=0x03          ← only if you want STOP as deepest mode (SLEEP + STOP allowed) instead of compile default
 ```
 
 **No action needed at boot:**
-- Radio config: already in flash from `SAVE_RCONF`
+- Radio config: already in flash since `AT+RCONF`
 - MAC profile: auto-loaded from compile-time default
 - Credentials (ID, ADDR, SECKEY): already in flash
 
