@@ -268,8 +268,10 @@ make clean && make DEBUG=0 VERBOSE=0 APP=DOPPLER BOARD=SMD_STDALONE MAC_PRFL=BAS
 ### UW_DOPPLER Underwater Tracker
 
 ```bash
-make clean && make BOARD=SMD_STDALONE APP=UW_DOPPLER COMM=UART VERBOSE=0 DEBUG=0 MAC_PRFL=BASIC REED_WKUP3_WIRE=1 -j20 full
+make clean && make BOARD=SMD_STDALONE APP=UW_DOPPLER COMM=UART VERBOSE=0 DEBUG=0 MAC_PRFL=BASIC -j20 full
 ```
+
+> **Do not add `REED_WKUP3_WIRE=1` for potted units.** This flag makes the magnet power-off a true SHUTDOWN that only a rising edge on PB3 can wake. On the current power-latch hardware this can reboot-loop on battery, or leave a unit that only NRST/SWD can recover if the PB3 wire is faulty. Without the flag (default), the power-off cuts the power latch and, if VDD stays up, parks in STOP2 where the magnet (PB6) restarts the unit (about 3 uA).
 
 ### Combined Firmware (App + Bootloader)
 
