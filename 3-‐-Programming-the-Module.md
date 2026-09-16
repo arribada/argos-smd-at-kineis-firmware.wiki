@@ -289,8 +289,6 @@ connect
 
 > **Note:** the post-mortem log page (0x08032000) is **not** preserved: `make flash-app` and `make flash-recover` erase 0x08000000-0x08033000, `make flash-full` and `make erase` erase 0x08000000-0x0803B000, and the combined `_full.bin` image fills that page with 0xFF. Dump it with `AT+PMLOG=?` before reflashing a unit you want to analyse.
 
-> **Known gap (v2, 1fc8e0e):** `Tools/merge_firmware.py` and the `make full` banner still describe the application region as 204 KB (0x08000000-0x08032FFF). The linker script is the reference: 200 KB of application followed by the 4 KB post-mortem log page. The merge tool only rejects applications larger than 204 KB, so the linker limit is the one that applies.
-
 ### RAM Memory Map
 
 | Region | Start Address | Size | Content |
@@ -337,7 +335,7 @@ AT+BOOT
 ```
 The application jumps directly to the bootloader at 0x08033000 (no reset). This requires the bootloader to be present (image flashed with `make flash-full`); without it the command prints `+BOOT=OK` and the application keeps running. The bootloader UART baud rate is set at build time. It follows the application console (9600 for GUI/STDLN/DOPPLER UART builds, 115200 for UW_DOPPLER and SPI builds), except with `BOARD=SMD_STDALONE` where it defaults to 115200 for every application (override with `BL_UART_BAUD=`). Pass `--baudrate 115200` to `dfu_tool.py` for a 115200 bootloader (its default is 9600).
 
-> **Known gap (v2, 1fc8e0e):** `APP=DOPPLER BOARD=SMD_STDALONE` builds an application console at 9600 but a bootloader at 115200. After `AT+BOOT`, switch the host UART to 115200, or build with `BL_UART_BAUD=9600`.
+> **Known gap (v2):** `APP=DOPPLER BOARD=SMD_STDALONE` builds an application console at 9600 but a bootloader at 115200. After `AT+BOOT`, switch the host UART to 115200, or build with `BL_UART_BAUD=9600`.
 
 ### DFU via UART
 
