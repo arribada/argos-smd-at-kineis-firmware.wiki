@@ -174,7 +174,7 @@ The value is a **bitmap of allowed modes**: when idle, the module requests STAND
 
 Examples: `AT+LPM=0x03` allows SLEEP and STOP only. `AT+LPM=0x0F,0x04` allows all modes and forces STANDBY.
 
-⚠️ **Important:** STANDBY and SHUTDOWN can only be exited through the wake-up pin **PB3 (pad P23)**, the RTC or a reset, and they restart the firmware (cold boot). No command is needed to wake the module: keep PB3 **LOW** while the module sleeps (never floating) and drive it **HIGH** to wake it. While PB3 is HIGH, the module does not enter STANDBY/SHUTDOWN. PB3 is shared with SWO.
+⚠️ **Important:** STANDBY and SHUTDOWN can only be exited through the wake-up pin **PB3 (pad P23)**, the RTC or a reset, and they restart the firmware (cold boot). No command is needed to wake the module: keep PB3 **LOW** while the module sleeps (never floating) and drive it **HIGH** to wake it. While PB3 is HIGH and the allowed bitmap includes STANDBY or SHUTDOWN (default `0x0F`), the module enters no low power mode at all, not even SLEEP or STOP. With `AT+LPM=0x03` PB3 is ignored and SLEEP/STOP are used. PB3 is shared with SWO.
 
 See [Low Power Modes](8-‐-Low-Power-Modes) and the [Wake-up sequence](8-‐-Low-Power-Modes#wake-up-sequence-host-side) for details.
 
