@@ -321,7 +321,30 @@ Transmits user data to the Argos satellite network.
 **Parameters:**
 - `hex_data`: User payload in hexadecimal. The maximum depends on the modulation in the radio configuration: LDA2 and LDA2L 24 bytes, LDK 16 bytes, VLDA4 3 bytes (HDA4 builds: longer frames). Shorter payloads are zero-padded to the next valid size (LDA2: 4, 8, 12, 16, 20 or 24 bytes) and the `+TX=` result echoes the padded data. Too long returns `+ERROR=1100`.
 - Timing: the module waits for the TCXO warm-up (`AT+TCXO_WU`, default 2000 ms) before replying `+OK`.
-- `attr` (optional): Service flag attribute (default 0x00)
+- `attr` (optional): message attribute byte, **1 byte = exactly 2 hex digits, mandatory `0x` prefix** (parse pattern `0x%hX`). Range `0x00`-`0xFF`; omitted ⇒ `0x00` (plain one-way uplink, no service requested). It sets the Argos **service flag** for the frame, telling the MAC/network what kind of exchange this message expects (simple uplink, mail request, acknowledged uplink…). See **[Attribute byte layout](#attribute-byte-layout)** below.
+
+#### Attribute byte layout
+
+The attribute is a bitfield packed into 1 byte:
+
+| Bits | Field | Meaning |
+|------|-------|---------|
+| 0-2 | **service flag** (`sf`) | Requested Argos service, see table below |
+| 3 | `backFront` | Insertion order in the TX FIFO: `0` = back (default), `1` = front |
+| 4-7 | reserved | Keep 0 |
+
+**Service flag values (bits 0-2):**
+
+| `attr` value | Service flag | Meaning |
+|--------------|--------------|---------|
+| `0x00` | NONE | Plain one-way uplink, no service (default) |
+| `0x01` | MAIL_REQUEST | Uplink that also polls for a pending downlink / mail |
+| `0x02` | UNICAST_ACK | Reserved — internal use (ACK of a unicast beacon cmd) |
+| `0x03` | MULTICAST_ACK | Reserved — internal use (ACK of a multicast beacon cmd) |
+| `0x04` | PACK | Acknowledged uplink: request a downlink ACK from the network |
+| `0x05` | PACK_EMERGENCY | Acknowledged uplink flagged as emergency |
+
+> Values `0x02` and `0x03` are reserved for the stack's own beacon-ACK handling; a host should use `0x00`, `0x01`, `0x04` or `0x05`. Requesting an ACK service (`0x01/0x04/0x05`) requires an RX-capable build and MAC profile, otherwise the TX completes as a plain uplink.
 
 **Asynchronous Responses:**
 | Response | Description |
@@ -340,6 +363,10 @@ Transmits user data to the Argos satellite network.
 AT+TX=AABBCCDD
 +OK
 +TX=0,AABBCCDD,5
+
+AT+TX=AABBCCDD,0x04     ← same payload, request a downlink ACK (PACK service)
++OK
++TX=0,AABBCCDD,6
 ```
 
 ---
