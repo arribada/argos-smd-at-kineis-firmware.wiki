@@ -345,6 +345,8 @@ The attribute is a bitfield packed into 1 byte:
 | `0x05` | PACK_EMERGENCY | Acknowledged uplink flagged as emergency |
 
 > Values `0x02` and `0x03` are reserved for the stack's own beacon-ACK handling; a host should use `0x00`, `0x01`, `0x04` or `0x05`. Requesting an ACK service (`0x01/0x04/0x05`) requires an RX-capable build and MAC profile, otherwise the TX completes as a plain uplink.
+>
+> **⚠️ Uplink-only builds:** every service flag except `0x00` needs a **downlink** (an ACK or a mail beacon coming back from the network) to be meaningful. The default SMD firmware is **uplink-only** (`USE_RX_STACK=0`, build tag `Tx`, no `AT+RX`), so `0x01`, `0x04` and `0x05` have no usable effect — the frame is still transmitted, but no ACK/mail can be received or processed. On a standard SMD build, **only `attr=0x00` (the default) is useful**; specify `attr` only if you run an RX-enabled build (tag `Trx`).
 
 **Asynchronous Responses:**
 | Response | Description |
